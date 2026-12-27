@@ -2,14 +2,14 @@
 
 # Amaori Renako Bot
 
-**Bot WhatsApp multi-device berbasis Baileys (Node.js) dengan 6.700+ command, 2.079+ plugin, dan 54 kategori — AI, RPG, downloader, panel Pterodactyl, dan otomasi lengkap dalam satu bot.**
+**Bot WhatsApp multi-device berbasis Baileys (Node.js) dengan 7.200+ command, 2.088+ plugin, dan 54 kategori — AI, RPG, downloader, panel Pterodactyl, dan otomasi lengkap dalam satu bot.**
 
 **Dibuat dan dikembangkan oleh [Aizat](https://github.com/itsmeeaizat1) — made in Indonesia. 🇮🇩**
 
 <p>
   <img src="https://img.shields.io/badge/Version-24.2.8-orange?style=flat-square&logo=git&logoColor=white">
-  <img src="https://img.shields.io/badge/Plugin-2.079%2B-blue?style=flat-square&logo=fire">
-  <img src="https://img.shields.io/badge/Command-6.700%2B-blueviolet?style=flat-square&logo=terminal">
+  <img src="https://img.shields.io/badge/Plugin-2.088%2B-blue?style=flat-square&logo=fire">
+  <img src="https://img.shields.io/badge/Command-7.232-blueviolet?style=flat-square&logo=terminal">
   <img src="https://img.shields.io/badge/Kategori-54-green?style=flat-square&logo=folder">
   <img src="https://img.shields.io/badge/Node.js-22%2B-339933?style=flat-square&logo=node.js&logoColor=white">
 </p>
@@ -19,17 +19,17 @@
 ---
 
 **CI/CD:**
-![Release Zip](https://github.com/itsmeeaizat1/Rara-AI-Multi-Device/actions/workflows/release-zip.yaml/badge.svg)
-![Auto Clean Session](https://github.com/itsmeeaizat1/Rara-AI-Multi-Device/actions/workflows/Auto-Clean-Session-Cache.yaml/badge.svg)
+![Release Zip](https://github.com/AsifLelay/Amaori-Renako-Bot/actions/workflows/release-zip.yaml/badge.svg)
+![Auto Clean Session](https://github.com/AsifLelay/Amaori-Renako-Bot/actions/workflows/Auto-Clean-Session-Cache.yaml/badge.svg)
 
 **Code Quality:**
-![CodeQL](https://github.com/itsmeeaizat1/Rara-AI-Multi-Device/actions/workflows/codeql.yaml/badge.svg)
+![CodeQL](https://github.com/AsifLelay/Amaori-Renako-Bot/actions/workflows/codeql.yaml/badge.svg)
 
 **Automation:**
-![Keep Alive](https://github.com/itsmeeaizat1/Rara-AI-Multi-Device/actions/workflows/keep-alive.yaml/badge.svg)
-![Auto Sync](https://github.com/itsmeeaizat1/Rara-AI-Multi-Device/actions/workflows/auto-sync.yaml/badge.svg)
-![Feature Notifier](https://github.com/itsmeeaizat1/Rara-AI-Multi-Device/actions/workflows/Feature-notifier.yaml/badge.svg)
-![Update Badge](https://github.com/itsmeeaizat1/Rara-AI-Multi-Device/actions/workflows/Update-badge.yaml/badge.svg)
+![Keep Alive](https://github.com/AsifLelay/Amaori-Renako-Bot/actions/workflows/keep-alive.yaml/badge.svg)
+![Auto Sync](https://github.com/AsifLelay/Amaori-Renako-Bot/actions/workflows/auto-sync.yaml/badge.svg)
+![Feature Notifier](https://github.com/AsifLelay/Amaori-Renako-Bot/actions/workflows/Feature-notifier.yaml/badge.svg)
+![Update Badge](https://github.com/AsifLelay/Amaori-Renako-Bot/actions/workflows/Update-badge.yaml/badge.svg)
 
 ---
 
@@ -48,7 +48,18 @@
 
 ---
 
-## Update Terbaru (Okt 2026)
+## Update Terbaru
+
+### Desember 2026
+
+- **Repo Baru — `AsifLelay/Amaori-Renako-Bot`** — repo privat ini jadi tujuan push utama; README, clone URL, badge CI/CD, dan seluruh tautan mengarah ke repo baru.
+- **Fix `.rchat` (teks balasan tampil)** — balasan 9Router Chat sekarang dikirim lewat jalur teks polos (`__plain`) sehingga tidak lagi hilang dibuang senyap oleh kartu V1 `interactiveMessage`; jalur error juga di-bypass biar pesan error tetap kelihatan.
+- **Fix `.tt` / TikTok (bubble kosong)** — thumbnail video kini selalu ter-generate (binary `@ffmpeg-installer` didaftarkan ke `PATH` di Windows), dan kartu preview dengan `thumbnailUrl` cover yang sering 403 dihapus dari kiriman video → video tampil normal dengan caption.
+- **9Router Lokal 0.6.5** — gateway AI lokal `127.0.0.1:20128` diperbarui dari 0.5.75 ke 0.6.5 (self-heal + auto-respawn; 31 model aktif mengikuti key yang tersync).
+- **Default model Antigravity** — model default chat diarahkan ke `ag/gemini-helium-low` (provider tetap Antigravity, bukan ganti provider) karena `ag/gemini-3.8-flash` sempat 503.
+- **Statistik sinkron** — plugin 2.088 file, 7.232 command + alias, 54 kategori, 68 provider API key terpusat, 4.727 skill agent, 1.000+ file test.
+
+### Oktober 2026
 
 - **Repo Publik + Template API Key** — lisensi proprietary Aizat (bukan MIT). Semua API key dikirim kosong sebagai template; isi via `.setkey` tanpa edit kode. Prioritas akses: `.setkey` (database) → `apikeys.json` → environment variable.
 - **Sentralisasi API Key** — seluruh 79 key tersebar di plugin & config lama dipusatkan ke `src/lib/apikey/apikeys.json` dengan label `fitur` + `web` per key, diakses lewat fungsi `getApiKey()`.
@@ -61,11 +72,11 @@
 - **APK Builder (`.buildapk`)** — build project web jadi APK asli langsung dari bot: auto-detect build.sh/Gradle/Flutter/WebView, sign otomatis.
 - **Panel Scope Granular (`.addaksescpanel`)** — akses panel bisa dibatasi per ID panel (reseller cuma bisa kasih izin panel miliknya), plus `.addcpanel` gate izin create & `.cpanelprotect` proteksi aksi berbahaya.
 - **Doctor Family** — `.bootdoctor` (sekali otomatis saat pairing pertama + manual), `.botdoctor` (self-heal), `.autoapicheck` (monitoring API key 24 jam).
-- **9Router Lokal** — gateway AI lokal 747 model jalan bareng bot, self-heal + auto-respawn; `.9routeragent` = AI agent dengan websearch, browse, dan eksekusi command Rara.
+- **9Router Lokal** — gateway AI lokal 0.6.5 (31 model aktif) jalan bareng bot, self-heal + auto-respawn; `.9routeragent` = AI agent dengan websearch, browse, dan eksekusi command Rara.
 - **VPS Self-Service** — `.myvps` / `.gantipwvps` registry untuk user, panduan lengkap [panduan/VPS-PANEL.md](panduan/VPS-PANEL.md) (instal panel, wings, tunnel permanen, troubleshooting).
 - **Kartu Pesan Profesional** — semua balasan bot (menu, usage, error, notifikasi) berformat kartu media lebar penuh dengan thumbnail kustom per fitur.
 
-> Update lengkap per versi: lihat [commit history](https://github.com/itsmeeaizat1/Rara-AI-Multi-Device/commits/main).
+> Update lengkap per versi: lihat [commit history](https://github.com/AsifLelay/Amaori-Renako-Bot/commits/main).
 
 ---
 
@@ -113,16 +124,16 @@
 
 | Metric | Jumlah |
 |--------|--------|
-| Total Plugin | 2.079 |
-| Total Command | 6.700+ (utama + alias) |
+| Total Plugin | 2.088 file `.js` |
+| Total Command | 7.232 (utama + alias) |
 | Kategori | 54 |
-| AI Model (9router) | 747 |
+| AI Model (9Router, aktif) | 31 (katalog mengikuti key tersync) |
 | Game RPG & Interaktif | 255+ |
-| API Key Terpusat | 79 provider |
+| API Key Terpusat | 68 provider (`apikeys.json`) |
 | Panel Pterodactyl | 100 slot (28 plugin kontrol) |
 | Notifier Otomatis | 9 |
 | Agent Skill | 4.727 |
-| Test Suite E2E | 115+ suite regresi |
+| Test Suite E2E | 1.000+ file regresi & E2E |
 
 ---
 
@@ -131,13 +142,13 @@
 ### Peta Folder Lengkap
 
 ```
-Rara-AI-Multi-Device/
+Amaori-Renako-Bot/
 ├── index.js                      # Entry point bot + handler crash + graceful shutdown
 ├── config.js                     # Thin aggregator — gabung semua config per kategori (359+ plugin import dari sini)
 ├── ptero-panels.json             # [SETTING PANEL] daftar panel Pterodactyl — diisi via .setpanel
 │
 ├── src/
-│   ├── connection.js             # Koneksi Baileys 2.0.3 + auto-reconnect + send queue
+│   ├── connection.js             # Koneksi Baileys 7.3.1 + auto-reconnect + send queue
 │   ├── database/                 # 💾 SEMUA data runtime bot (auto-create, tahan restart)
 │   │   ├── owner/owner.json      #   └ daftar owner tambahan (via .addowner)
 │   │   ├── premium/premium.json  #   └ daftar user premium (via .addprem)
@@ -180,7 +191,7 @@ Rara-AI-Multi-Device/
 │   │   ├── panel/               # Klien Pterodactyl + provisioning server (cpanel, 1gb)
 │   │   └── rara-9router-local.js# Gateway AI lokal self-heal
 │
-├── plugins/                      # 🧩 2.079+ plugin command, 54 kategori folder:
+├── plugins/                      # 🧩 2.088+ plugin command, 54 kategori folder:
 │   ├── main/ · owner/ · user/    #   menu, akses owner, profil, limit
 │   ├── ai/ · ai-agent/ · airich/ #   AI chat, agent native tool-call, 21 game arcade
 │   ├── download/                 #   morialldownloader (17 platform), yt, tiktok, dll
@@ -197,7 +208,7 @@ Rara-AI-Multi-Device/
 ├── session/                      # Session WhatsApp runtime (creds.json — jangan commit!)
 ├── panduan/                      # Dokumentasi deep-dive (VPS-PANEL, AICALL, 9ROUTER...)
 ├── docs/ · changelogs/ · tools/ · builder/ · web/ · skills/ · case/
-└── test/                         # 115+ suite E2E & regresi (wajib hijau sebelum merge)
+└── test/                         # 1.000+ file suite E2E & regresi (wajib hijau sebelum merge)
 ```
 
 ### Peta Setting — Nomor Owner, Nomor Bot & Lainnya
@@ -234,8 +245,8 @@ Rara-AI-Multi-Device/
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/itsmeeaizat1/Rara-AI-Multi-Device.git
-cd Rara-AI-Multi-Device
+git clone https://github.com/AsifLelay/Amaori-Renako-Bot.git
+cd Amaori-Renako-Bot
 ```
 
 Bot menggunakan rilis resmi Baileys `7.3.1` melalui alias internal `rara`. Jalankan `npm install` seperti biasa; versi ini mencakup perbaikan keamanan terbaru.
@@ -280,8 +291,8 @@ pkg install git nodejs-lts python make clang binutils unzip -y
 **Install & Jalankan**
 
 ```bash
-git clone https://github.com/itsmeeaizat1/Rara-AI-Multi-Device.git
-cd Rara-AI-Multi-Device
+git clone https://github.com/AsifLelay/Amaori-Renako-Bot.git
+cd Amaori-Renako-Bot
 
 npm install
 npm start
@@ -390,7 +401,7 @@ pm2 restart rara                  # restart manual
 
 | Fitur aktif | Spek naik jadi |
 |-------------|----------------|
-| 9router (gateway AI lokal, 747 model) | 3 GB RAM · 250% CPU · 6 GB Disk |
+| 9router (gateway AI lokal, model aktif) | 3 GB RAM · 250% CPU · 6 GB Disk |
 | Bridge Telegram/Discord | 3 GB RAM · 200% CPU · 6 GB Disk |
 | 9router + Bridge | 4 GB RAM · 300% CPU · 8 GB Disk |
 
@@ -403,7 +414,7 @@ Cocok jalan di **Pterodactyl, VPS, Termux, dan Docker**.
 | Dokumen | Isi |
 |---------|-----|
 | [panduan/VPS-PANEL.md](panduan/VPS-PANEL.md) | Instal panel Pterodactyl + wings, egg, tunnel permanen, DNS, troubleshooting |
-| [panduan/9ROUTER.md](panduan/9ROUTER.md) | Gateway AI lokal 747 model |
+| [panduan/9ROUTER.md](panduan/9ROUTER.md) | Gateway AI lokal (model aktif mengikuti key tersync) |
 | [panduan/INSTALASI-BOT.md](panduan/INSTALASI-BOT.md) | Panduan instalasi bot lengkap |
 | [panduan/AICALL.md](panduan/AICALL.md) | Stack panggilan suara AI |
 | [panduan/HIAI.md](panduan/HIAI.md) / [panduan/VOIPCALL.md](panduan/VOIPCALL.md) | AI agent MCP & telepon/video call |
@@ -422,7 +433,7 @@ All Rights Reserved. Made in Indonesia 🇮🇩
 
 Lihat file [LICENSE](LICENSE) untuk ketentuan lengkap.
 
-- Menemukan bug? Buka [issue](https://github.com/itsmeeaizat1/Rara-AI-Multi-Device/issues)
+- Menemukan bug? Buka [issue](https://github.com/AsifLelay/Amaori-Renako-Bot/issues)
 - Mau kontribusi fitur? Pull request ke branch fitur, maintainer merge
 - Jangan commit API key atau data user — repo pakai template kosong + `.setkey`
 

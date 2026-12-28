@@ -277,7 +277,7 @@ async function gracefulShutdown(signal) {
 // (mis. hosting container yang mengharuskan app listen di port tertentu).
 // Bot WhatsApp tetap berjalan normal; server ini cuma menjawab 200 "ok".
 function startPlatformHealthServer() {
-  const port = Number(process.env.APP_PORT || process.env.PORT || 0);
+  const port = Number(process.env.PORT || process.env.APP_PORT || 0);
   if (!port) return;
   const server = http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
@@ -286,8 +286,8 @@ function startPlatformHealthServer() {
   server.on("error", (err) => {
     logger.warn("system", `Health server gagal di port ${port}: ${err.message}`);
   });
-  server.listen(port, "127.0.0.1", () => {
-    logger.info("system", `Health server aktif di 127.0.0.1:${port}`);
+  server.listen(port, "0.0.0.0", () => {
+    logger.info("system", `Health server aktif di 0.0.0.0:${port}`);
   });
   server.unref?.();
 }

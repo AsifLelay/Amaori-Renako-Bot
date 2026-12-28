@@ -3,8 +3,7 @@ import { raraWrap } from '../../src/lib/rara-menu-style.js'
 
 const pluginConfig = {
   name: "animestudio",
-  alias: ["animestudio"],
-  aliases: ["animestudio", "studioanime", "studiodatabase", "studioinfo"],
+  alias: ["animestudio", "studioanime", "studiodatabase", "studioinfo"],
   category: "anime",
   description: "Database studio anime & karya-karya terbaiknya",
   usage: ".animestudio | .animestudio <nomor>",
@@ -42,8 +41,8 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
         lines.push(s.no + ". " + s.nama + " (" + s.tahun + ")")
       })
       lines.push("")
-      lines.push("Cara: " + usedPrefix + "animestudio <nomor>")
-      lines.push("Contoh: " + usedPrefix + "animestudio 3 (Ghibli)")
+      lines.push("Cara: " + (m.prefix || ".") + "animestudio <nomor>")
+      lines.push("Contoh: " + (m.prefix || ".") + "animestudio 3 (Ghibli)")
       return m.reply(raraWrap("Studio Anime", lines.join("\n")))
     }
 

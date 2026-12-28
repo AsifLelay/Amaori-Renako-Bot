@@ -3,8 +3,7 @@ import { raraWrap } from '../../src/lib/rara-menu-style.js'
 
 const pluginConfig = {
   name: "otakudict",
-  alias: ["otakudict"],
-  aliases: ["otakudict", "animeterminology", "animeglossary", "istilahanime"],
+  alias: ["otakudict", "animeterminology", "animeglossary", "istilahanime"],
   category: "anime",
   description: "Kamus istilah anime & manga (otaku terminology)",
   usage: ".otakudict | .otakudict <nomor>",
@@ -73,8 +72,8 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
         lines.push(i.no + ". " + i.istilah + " [" + i.kategori + "]")
       })
       lines.push("")
-      lines.push("Cara: " + usedPrefix + "otakudict <nomor>")
-      lines.push("Contoh: " + usedPrefix + "otakudict 3")
+      lines.push("Cara: " + (m.prefix || ".") + "otakudict <nomor>")
+      lines.push("Contoh: " + (m.prefix || ".") + "otakudict 3")
       return m.reply(raraWrap("Kamus Otaku", lines.join("\n")))
     }
 

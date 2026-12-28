@@ -16,7 +16,6 @@ import {
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { sendMenuAudio } from "../../src/lib/send-menu.js";
 import { sendMenuCard } from "../../src/lib/rara-menu-card.js";
 import { buildNavButtons } from "../../src/lib/rara-menu-card.js";
 import { raraError, raraEmpty, raraGuide, raraNoInput, toSC, closeBoxRight, raraBox, raraMenuLayout, getAccessSymbols } from "../../src/lib/rara-menu-style.js";
@@ -156,8 +155,6 @@ async function handler(m, { sock, config: botConfig, db, uptime }) {
       buttons: navButtons,
       title: botName,
     });
-
-    try { await sendMenuAudio(sock, m, db, false); } catch {}
   } catch (e) {
     console.error("[menu] handler error:", e.message);
     try { await m.reply(raraError("Menu", "Ada error nih, coba lagi ya")); } catch {}

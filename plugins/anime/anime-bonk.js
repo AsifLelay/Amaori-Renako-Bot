@@ -1,7 +1,7 @@
 // RARA AI - MULTI DEVICE, AIZAT, MADE IN INDONESIA
-import axios from "axios";
 import { mediaResultCard, probeBuffer, probeMedia } from "../../src/lib/rara-media-result.js";
 import { raraWrap } from "../../src/lib/rara-menu-style.js";
+import { fetchAnimeReaction, downloadReaction } from "../../src/lib/rara-anime-reaction.js";
 
 const pluginConfig = {
   name: "animebonk",
@@ -35,22 +35,9 @@ async function handler(m, { sock }) {
     const from = m.key.remoteJid;
     await sock.sendMessage(from, { react: { text: "🕒", key: m.key } });
 
-    let url = "";
-    try {
-      const res = await axios.get("https://api.waifu.pics/sfw/bonk", {
-        timeout: 10000,
-        headers: { "User-Agent": "Mozilla/5.0" },
-      });
-      url = res.data?.url || "";
-    } catch {
-      try {
-        const res2 = await axios.get("https://nekos.best/api/v2/punch", {
-          timeout: 10000,
-          headers: { "User-Agent": "Mozilla/5.0" },
-        });
-        url = res2.data?.results?.[0]?.url || "";
-      } catch {}
-    }
+    const fetched = await fetchAnimeReaction({ best: "bonk" });
+    const url = fetched?.url || "";
+    const source = fetched?.source || "";
 
     if (!url) {
       await sock.sendMessage(from, { react: { text: "❌", key: m.key } });
@@ -73,14 +60,9 @@ async function handler(m, { sock }) {
     }
 
     try {
-      const imgRes = await axios.get(url, {
-        responseType: "arraybuffer",
-        timeout: 20000,
-        headers: { "User-Agent": "Mozilla/5.0" },
-      });
-      const buffer = Buffer.from(imgRes.data);
-      const isGif = url.endsWith(".gif");
-      const eng = url.includes("waifu.pics") ? "waifu.pics" : "nekos.best";
+      const buffer = await downloadReaction(url, source);
+      const isGif = /\.gif(?:[?#]|$)/i.test(url);
+      const eng = source;
       const card = await dlCard(isGif ? "gif" : "gambar", { buffer }, [["Aksi", "Bonk Gepuk"], ["Target", mentioned && mentioned !== senderJid ? "@" + mentioned.split("@")[0] : senderName], ["Engine", eng]]);
       const fullCap = card ? `${caption}\n\n${card}` : caption;
       if (isGif) {
@@ -89,7 +71,7 @@ async function handler(m, { sock }) {
         await sock.sendMessage(from, { image: buffer, caption: fullCap, mentions }, { quoted: m });
       }
     } catch {
-      const eng = url.includes("waifu.pics") ? "waifu.pics" : "nekos.best";
+      const eng = source;
       const card = await dlCard("gambar", { url }, [["Aksi", "Bonk Gepuk"], ["Target", mentioned && mentioned !== senderJid ? "@" + mentioned.split("@")[0] : senderName], ["Engine", eng]]);
       await sock.sendMessage(from, { image: { url }, caption: card ? `${caption}\n\n${card}` : caption, mentions }, { quoted: m });
     }

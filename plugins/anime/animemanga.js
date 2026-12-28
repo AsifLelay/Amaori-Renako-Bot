@@ -3,8 +3,7 @@ import { raraWrap } from '../../src/lib/rara-menu-style.js'
 
 const pluginConfig = {
   name: "animemanga",
-  alias: ["animemanga"],
-  aliases: ["animemanga", "mangainfo", "mangasearch", "mangadatabase"],
+  alias: ["animemanga", "mangainfo", "mangasearch", "mangadatabase"],
   category: "anime",
   description: "Database manga terbaik & rekomendasi berdasarkan genre",
   usage: ".animemanga | .animemanga <nomor>",
@@ -29,7 +28,7 @@ const MANGA = [
   { no: 14, judul: "Vagabond", mangaka: "Takehiko Inoue", tahun: "1998-sekarang", chapter: "379", status: "Hiatus", genre: "Historical, Action", score: 9, sinopsis: "Sudah ada di #4. Karya seni tertinggi dalam manga. Baca untuk mengagumi seni." },
   { no: 15, judul: "Oyasumi Punpun", mangaka: "Inio Asano", tahun: "2007-2013", chapter: "146", status: "Completed", genre: "Slice of Life, Drama, Psychological", score: 9, sinopsis: "Kehidupan Punpun dari anak hingga dewasa. Depresi, cinta, kegagalan. Manga paling realistis & menyakitkan tentang tumbuh dewasa." },
   { no: 16, judul: "Goodnight Punpun", mangaka: "Inio Asano", tahun: "2007-2013", chapter: "146", status: "Completed", genre: "Slice of Life, Drama", score: 9, sinopsis: "Sama dengan #15 (judul alternatif). Manga yang menghancurkan batin pembaca." },
-  { no: 17, judul: "Made in Abyss", mangaka: "Akihito Tsukushi", tahun: "2012-sekarang", chapter: "70+", status: "Ongoing", genre: "Adventure, Fantasy, Horror", score: 9, sinipsis: "Riko & Reg turun ke Abyss, jurang misterius berbahaya. Lucu tapi brutal. Dunia fantasi paling unik." },
+  { no: 17, judul: "Made in Abyss", mangaka: "Akihito Tsukushi", tahun: "2012-sekarang", chapter: "70+", status: "Ongoing", genre: "Adventure, Fantasy, Horror", score: 9, sinopsis: "Riko & Reg turun ke Abyss, jurang misterius berbahaya. Lucu tapi brutal. Dunia fantasi paling unik." },
   { no: 18, judul: "Tower of God", mangaka: "SIU", tahun: "2010-sekarang", chapter: "600+", status: "Hiatus", genre: "Action, Fantasy, Mystery", score: 8, sinopsis: "Bam masuk Menara untuk menemukan Rachel. Setiap lantai adalah ujian. Webtoon terbaik dari Korea." },
   { no: 19, judul: "Solo Leveling", mangaka: "Chugong (novel) / Dubu", tahun: "2016-2021", chapter: "179", status: "Completed", genre: "Action, Fantasy, RPG", score: 8, sinopsis: "Sung Jinwoo, hunter terlemah, tiba-tiba dapat sistem untuk menjadi terkuat. Dari nol ke pahlawan. Webtoon paling populer." },
   { no: 20, judul: "The Breaker", mangaka: "Jeon Geuk-jin & Park Jin-hwan", tahun: "2007-sekarang", chapter: "250+", status: "Ongoing", genre: "Action, Martial Arts, Drama", score: 8, sinopsis: "Shioon, siswa yang di-bully, menjadi murid master bela diri. Aksi & martial arts terbaik dari webtoon Korea." },
@@ -47,8 +46,8 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
         lines.push(mg.no + ". " + mg.judul + " [" + mg.genre.split(",")[0] + "]")
       })
       lines.push("")
-      lines.push("Cara: " + usedPrefix + "animemanga <nomor>")
-      lines.push("Contoh: " + usedPrefix + "animemanga 1")
+      lines.push("Cara: " + (m.prefix || ".") + "animemanga <nomor>")
+      lines.push("Contoh: " + (m.prefix || ".") + "animemanga 1")
       return m.reply(raraWrap("Database Manga", lines.join("\n")))
     }
 

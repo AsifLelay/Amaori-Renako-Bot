@@ -4,8 +4,7 @@ import { raraError, raraEmpty, raraGuide, raraNoInput } from "../../src/lib/rara
 
 const pluginConfig = {
   name: "animetop",
-  alias: ["animetop"],
-  aliases: ["animetop", "topanime", "animeranking", "animerank"],
+  alias: ["animetop", "topanime", "animeranking", "animerank"],
   category: "anime",
   description: "Top 50 anime terbaik sepanjang masa (MyAnimeList ranking)",
   usage: ".animetop | .animetop <page>",
@@ -43,7 +42,7 @@ const TOP_ANIME = [
   { rank: 27, judul: "Howl's Moving Castle", score: 8.7, tahun: 2004, studio: "Ghibli", genre: "Adventure, Fantasy, Romance", status: "Completed" },
   { rank: 28, judul: "Dragon Ball Z", score: 8.2, tahun: 1989, studio: "Toei Animation", genre: "Action, Adventure", status: "Completed" },
   { rank: 29, judul: "Jojo's Bizarre Adventure", score: 8.3, tahun: 2012, studio: "David Production", genre: "Action, Adventure", status: "Ongoing" },
-  { rank: 30, judul: " Chainsaw Man", score: 8.3, tahun: 2022, studio: "MAPPA", genre: "Action, Fantasy, Horror", status: "Completed" },
+  { rank: 30, judul: "Bleach", score: 8.3, tahun: 2004, studio: "Pierrot", genre: "Action, Adventure, Supernatural", status: "Completed" },
   { rank: 31, judul: "Spy x Family", score: 8.5, tahun: 2022, studio: "Wit/CloverWorks", genre: "Action, Comedy, Slice of Life", status: "Ongoing" },
   { rank: 32, judul: "Oshi no Ko", score: 8.4, tahun: 2023, studio: "Doga Kobo", genre: "Drama, Supernatural", status: "Ongoing" },
   { rank: 33, judul: "Bocchi the Rock!", score: 8.7, tahun: 2022, studio: "CloverWorks", genre: "Comedy, Music, Slice of Life", status: "Completed" },
@@ -74,7 +73,7 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
     const maxPage = Math.ceil(TOP_ANIME.length / PER_PAGE)
 
     if (page < 1 || page > maxPage) {
-      return m.reply(raraWrap("Top Anime", "Halaman tidak valid. Tersedia 1-" + maxPage + "\nCara: " + usedPrefix + "animetop <halaman>"))
+      return m.reply(raraWrap("Top Anime", "Halaman tidak valid. Tersedia 1-" + maxPage + "\nCara: " + (m.prefix || ".") + "animetop <halaman>"))
     }
 
     const start = (page - 1) * PER_PAGE
@@ -92,7 +91,7 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
     })
     lines.push("")
     if (page < maxPage) {
-      lines.push("Halaman selanjutnya: " + usedPrefix + "animetop " + (page + 1))
+      lines.push("Halaman selanjutnya: " + (m.prefix || ".") + "animetop " + (page + 1))
     } else {
       lines.push("Ini halaman terakhir!")
     }

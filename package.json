@@ -10,7 +10,8 @@
     "dev": "node index.js",
     "test": "echo \"Error: no test specified\" && exit 1",
     "lint": "eslint plugins/",
-    "start:prod": "NODE_ENV=production node index.js"
+    "start:prod": "NODE_ENV=production node index.js",
+    "postinstall": "node scripts/postinstall.mjs"
   },
   "keywords": [
     "whatsapp",
@@ -132,7 +133,6 @@
     "undici": "^7.29.1",
     "unfurl.js": "^6.4.0",
     "wa-sticker-formatter": "^4.4.4",
-    "youtube-dl-exec": "^3.1.15",
     "youtubei.js": "^18.0.0",
     "yt-search": "^2.13.1",
     "zencf": "^2.0.3"
@@ -160,7 +160,6 @@
     "puppeteer@25.11.0": true,
     "skia-canvas@3.0.8": true,
     "ssh2@1.17.0": true,
-    "tesseract.js@7.0.0": true,
-    "youtube-dl-exec@3.1.15": true
+    "tesseract.js@7.0.0": true
   }
 }

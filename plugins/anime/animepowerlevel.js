@@ -3,8 +3,7 @@ import { raraWrap } from '../../src/lib/rara-menu-style.js'
 
 const pluginConfig = {
   name: "animepowerlevel",
-  alias: ["animepowerlevel"],
-  aliases: ["animepowerlevel", "powerlevel", "scalinganime", "animescaling"],
+  alias: ["animepowerlevel", "powerlevel", "scalinganime", "animescaling"],
   category: "anime",
   description: "Power level/scaling karakter anime dari lemah hingga dewa",
   usage: ".animepowerlevel | .animepowerlevel <nomor>",
@@ -99,8 +98,8 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
         lines.push(t.no + ". " + t.tier)
       })
       lines.push("")
-      lines.push("Cara: " + usedPrefix + "animepowerlevel <nomor>")
-      lines.push("Contoh: " + usedPrefix + "animepowerlevel 1")
+      lines.push("Cara: " + (m.prefix || ".") + "animepowerlevel <nomor>")
+      lines.push("Contoh: " + (m.prefix || ".") + "animepowerlevel 1")
       return m.reply(raraWrap("Power Level Anime", lines.join("\n")))
     }
 

@@ -5,7 +5,7 @@ import te from '../../src/lib/rara-error.js'
 import { raraError, raraEmpty, raraGuide, raraNoInput, raraWrap, raraLine } from "../../src/lib/rara-menu-style.js";
 const pluginConfig = {
     name: 'autoanimewinbu',
-    alias: ["autoanimewinbu"],
+    alias: ["autoanimewinbu", "aaw"],
     category: 'anime',
     description: 'Auto upload ongoing anime & donghua dari winbu.net (720p Pixeldrain)',
     usage: '.autoanimewinbu <start|stop|status|cek|list|reset|addgrup|delgrup>',
@@ -20,7 +20,9 @@ const pluginConfig = {
 }
 
 async function handler(m, { sock, args }) {
-    const sub = m.text
+    const argList = Array.isArray(args) ? args : String(args || '').split(/\s+/).filter(Boolean)
+    const sub = String(argList[0] || '').toLowerCase()
+    const rest = argList.slice(1).join(' ').trim()
     const state = loadState()
 
 
@@ -155,7 +157,6 @@ async function handler(m, { sock, args }) {
 
         case 'addgrup':
         case 'addgroup': {
-            const rest = (typeof args === 'string' ? args : '').replace(/^(addgrup|addgroup)\s*/i, '').trim()
             let grupId = rest
 
             if (!grupId && m.isGroup) {
@@ -163,9 +164,7 @@ async function handler(m, { sock, args }) {
             }
 
             if (!grupId || !grupId.includes('@g.us')) {
-                return m.reply( `❌ ID grup tidak valid\n\n` +
-                    `Gunakan di dalam grup, atau:\n` +
-                    `\`${m.prefix}autoanimewinbu addgrup 120363xxx@g.us\``, "autoanimewinbu")
+                return m.reply(raraWrap("Autoanimewinbu", `❌ ID grup tidak valid\n\nGunakan di dalam grup, atau:\n\`${m.prefix}autoanimewinbu addgrup 120363xxx@g.us\``))
             }
 
             const groups = state.groups || []
@@ -180,7 +179,6 @@ async function handler(m, { sock, args }) {
 
         case 'delgrup':
         case 'delgroup': {
-            const rest = (typeof args === 'string' ? args : '').replace(/^(delgrup|delgroup)\s*/i, '').trim()
             let grupId = rest
 
             if (!grupId && m.isGroup) {
@@ -199,10 +197,9 @@ async function handler(m, { sock, args }) {
         }
 
         case 'interval': {
-            const rest = (typeof args === 'string' ? args : '').replace(/^interval\s*/i, '').trim()
             const mins = parseInt(rest)
             if (!mins || mins < 1 || mins > 60) {
-                return m.reply(raraWrap("autoanimewinbu", `❌ Interval harus 1-60 menit\n\n💡 *Contoh:* \`${m.prefix}autoanimewinbu interval 10\``), "autoanimewinbu")
+                return m.reply(raraWrap("Autoanimewinbu", `❌ Interval harus 1-60 menit\n\n💡 *Contoh:* \`${m.prefix}autoanimewinbu interval 10\``))
             }
 
             saveState({ ...state, interval: mins })

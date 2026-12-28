@@ -81,16 +81,23 @@ async function handler(m, { config: botConfig, prefix: cmdPrefix }) {
         ["winter", "spring", "summer", "fall"][Math.floor((now.getMonth() / 3)) % 4];
       const season = MUSIM_ALIAS[seasonKey] || seasonKey;
       await m.react("🔍");
-      const list = await _mal.season(year, season);
-      if (!Array.isArray(list) || !list.length) {
+      const rawList = await _mal.season(year, season);
+      // mal-scraper.getSeason() mengembalikan object bucket per tipe
+      // ({ TV, TVNew, TVCon, OVAs, ONAs, Movies, Specials }); seam test bisa array.
+      const list = Array.isArray(rawList)
+        ? rawList
+        : (rawList && typeof rawList === "object"
+            ? Object.values(rawList).flatMap((v) => (Array.isArray(v) ? v : []))
+            : []);
+      if (!list.length) {
         await m.reply(raraError("Mal", `Anime musim ${season} ${year} tidak ditemukan — coba tahun/musim lain`), "mal");
         await m.react("❌");
         return { handled: true };
       }
       const rows = list.slice(0, 10).map((a, i) => {
         const judul = a?.title || a?.name || "—";
-        const skor = a?.score ?? a?.members ? `⭐ ${a?.score ?? "?"}` : "—";
-        return `${i + 1}. *${judul}*${skor && skor !== "—" ? " — " + skor : ""}`;
+        const skor = a?.score ? `⭐ ${a.score}` : "—";
+        return `${i + 1}. *${judul}*${skor !== "—" ? " — " + skor : ""}`;
       });
       const text =
         raraWrap(`MyAnimeList`, [

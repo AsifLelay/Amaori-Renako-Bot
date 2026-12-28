@@ -1,6 +1,8 @@
 // RARA AI - MULTI DEVICE, AIZAT, MADE IN INDONESIA
 // Anime Couple PP — Random anime couple profile pictures via Andaraz API
 import { raraError, raraEmpty, raraGuide, raraNoInput, raraWrap } from "../../src/lib/rara-menu-style.js";
+import { mediaResultCard, probeBuffer, probeMedia } from "../../src/lib/rara-media-result.js";
+import { fetchAnimeReaction, downloadReaction } from "../../src/lib/rara-anime-reaction.js";
 
 const pluginConfig = {
   name: "animecouple",
@@ -25,39 +27,53 @@ const API_KEY = andarazConfig.apikey;
 const API_URL = "https://api.andaraz.com/api/randomanime/couples";
 
 async function fetchCouplePP() {
-  const url = API_URL + "?apikey=" + API_KEY;
-  const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
-
-  if (!res.ok) {
-    throw new Error("HTTP " + res.status);
+  // 1) Sumber utama: Andaraz API (kalau key ada & server bisa diakses).
+  if (API_KEY) {
+    try {
+      const url = API_URL + "?apikey=" + encodeURIComponent(API_KEY);
+      const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.status === "OK" && data.result?.male && data.result?.female) {
+          const male = data.result.male;
+          const female = data.result.female;
+          const [maleRes, femaleRes] = await Promise.all([
+            fetch(male, { signal: AbortSignal.timeout(15000) }),
+            fetch(female, { signal: AbortSignal.timeout(15000) }),
+          ]);
+          if (maleRes.ok && femaleRes.ok) {
+            const maleBuf = Buffer.from(await maleRes.arrayBuffer());
+            const femaleBuf = Buffer.from(await femaleRes.arrayBuffer());
+            return { male: maleBuf, female: femaleBuf, maleUrl: male, femaleUrl: female, source: "Andaraz API" };
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("[AnimeCouple] Andaraz gagal, pakai fallback:", e.message);
+    }
   }
 
-  const data = await res.json();
-  if (!data.status || data.status !== "OK") {
-    throw new Error(data.message || "API error");
+  // 2) Fallback: pasangan husbando (cowok) + waifu (cewek) dari Nekos.best.
+  try {
+    const [maleFetched, femaleFetched] = await Promise.all([
+      fetchAnimeReaction({ best: "husbando" }),
+      fetchAnimeReaction({ best: "waifu" }),
+    ]);
+    if (!maleFetched?.url || !femaleFetched?.url) throw new Error("Nekos.best tidak mengembalikan gambar");
+    const [maleBuf, femaleBuf] = await Promise.all([
+      downloadReaction(maleFetched.url, maleFetched.source),
+      downloadReaction(femaleFetched.url, femaleFetched.source),
+    ]);
+    return {
+      male: maleBuf,
+      female: femaleBuf,
+      maleUrl: maleFetched.url,
+      femaleUrl: femaleFetched.url,
+      source: "Nekos.best (fallback Andaraz API)",
+    };
+  } catch (fallbackErr) {
+    throw new Error("Andaraz API tidak tersedia & fallback gagal: " + (fallbackErr?.message || fallbackErr));
   }
-
-  const male = data.result?.male;
-  const female = data.result?.female;
-
-  if (!male || !female) {
-    throw new Error("Gambar couple tidak ditemukan");
-  }
-
-  // Download both images
-  const [maleRes, femaleRes] = await Promise.all([
-    fetch(male, { signal: AbortSignal.timeout(15000) }),
-    fetch(female, { signal: AbortSignal.timeout(15000) }),
-  ]);
-
-  if (!maleRes.ok || !femaleRes.ok) {
-    throw new Error("Gagal download gambar couple");
-  }
-
-  const maleBuf = Buffer.from(await maleRes.arrayBuffer());
-  const femaleBuf = Buffer.from(await femaleRes.arrayBuffer());
-
-  return { male: maleBuf, female: femaleBuf, maleUrl: male, femaleUrl: female };
 }
 
 
@@ -77,15 +93,16 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
     await m.react("🕒");
 
     const result = await fetchCouplePP();
+    const sourceLabel = result.source || "Andaraz API";
 
     // Send male PP
     try {
       await conn.sendMessage(m.key.remoteJid, {
         image: result.male,
-        caption: (await dlCard("gambar", { buffer: result.male }, [["Jenis", "PP Cowok"], ["Pasangan", "Couple Anime"], ["Sumber", "Andaraz API"]])) || raraWrap("Anime Couple PP", [
+        caption: (await dlCard("gambar", { buffer: result.male }, [["Jenis", "PP Cowok"], ["Pasangan", "Couple Anime"], ["Sumber", sourceLabel]])) || raraWrap("Anime Couple PP", [
           "COUPLE ANIME (COWOK)",
           "",
-          "Source: Andaraz API",
+          "Source: " + sourceLabel,
           "Gambar ini untuk PP cowok",
         ], "info"),
       }, { quoted: m });
@@ -100,10 +117,10 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
     try {
       await conn.sendMessage(m.key.remoteJid, {
         image: result.female,
-        caption: (await dlCard("gambar", { buffer: result.female }, [["Jenis", "PP Cewek"], ["Pasangan", "Couple Anime"], ["Sumber", "Andaraz API"]])) || raraWrap("Anime Couple PP", [
+        caption: (await dlCard("gambar", { buffer: result.female }, [["Jenis", "PP Cewek"], ["Pasangan", "Couple Anime"], ["Sumber", sourceLabel]])) || raraWrap("Anime Couple PP", [
           "COUPLE ANIME (CEWEK)",
           "",
-          "Source: Andaraz API",
+          "Source: " + sourceLabel,
           "Gambar ini untuk PP cewek",
         ], "info"),
       }, { quoted: m });

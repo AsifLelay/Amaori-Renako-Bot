@@ -53,35 +53,65 @@ async function fetchPage(url) {
     return String(res.data)
 }
 
-async function getOngoingAnimeList() {
-    const html = await fetchPage(`${BASE_URL}/`)
-    const $ = cheerio.load(html)
-    const list = []
-
-    $('.movies-list-wrap').each((_, section) => {
-        const sectionTitle = $(section).find('.list-title h2').attr('title') || ''
-        if (sectionTitle.includes('Anime Terbaru') || sectionTitle.includes('Populer')) {
-            $(section).find('.ml-item').each((__, item) => {
-                const a = $(item).find('a.ml-mask')
-                const href = a.attr('href') || ''
-                const title = a.attr('title')?.trim() || ''
-                if (!href || !title) return
-
-                const imgEl = $(item).find('img')
-                const cover = imgEl.attr('data-original') || imgEl.attr('data-src') || imgEl.attr('src') || ''
-
-                const normalUrl = new URL(href, BASE_URL).href
-                list.push({
-                    title,
-                    url: normalUrl,
-                    slug: href.split('/anime/')[1]?.replace(/\//g, '') || '',
-                    cover: cover ? new URL(cover, BASE_URL).href : ''
-                })
-            })
+async function getAniListOngoingFallback(limit = 25) {
+    const query = `query ($perPage: Int) {
+      Page(page: 1, perPage: $perPage) {
+        media(type: ANIME, status: RELEASING, sort: POPULARITY_DESC) {
+          title { romaji english }
+          siteUrl
+          coverImage { large }
         }
+      }
+    }`
+    const res = await axios.post("https://graphql.anilist.co", { query, variables: { perPage: limit } }, {
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        timeout: 15000,
     })
+    const media = res.data?.data?.Page?.media || []
+    return media.map((a) => ({
+        title: a.title?.english || a.title?.romaji || "N/A",
+        url: a.siteUrl || "",
+        slug: String(a.siteUrl || "").split("/anime/")[1]?.replace(/\//g, "") || "",
+        cover: a.coverImage?.large || "",
+    })).filter((a) => a.title && a.url)
+}
 
-    return list
+async function getOngoingAnimeList() {
+    try {
+        const html = await fetchPage(`${BASE_URL}/`)
+        const $ = cheerio.load(html)
+        const list = []
+
+        $('.movies-list-wrap').each((_, section) => {
+            const sectionTitle = $(section).find('.list-title h2').attr('title') || ''
+            if (sectionTitle.includes('Anime Terbaru') || sectionTitle.includes('Populer')) {
+                $(section).find('.ml-item').each((__, item) => {
+                    const a = $(item).find('a.ml-mask')
+                    const href = a.attr('href') || ''
+                    const title = a.attr('title')?.trim() || ''
+                    if (!href || !title) return
+
+                    const imgEl = $(item).find('img')
+                    const cover = imgEl.attr('data-original') || imgEl.attr('data-src') || imgEl.attr('src') || ''
+
+                    const normalUrl = new URL(href, BASE_URL).href
+                    list.push({
+                        title,
+                        url: normalUrl,
+                        slug: href.split('/anime/')[1]?.replace(/\//g, '') || '',
+                        cover: cover ? new URL(cover, BASE_URL).href : ''
+                    })
+                })
+            }
+        })
+
+        if (list.length) return list
+    } catch { /* winbu.net down / diblokir → fallback AniList */ }
+    try {
+        return await getAniListOngoingFallback()
+    } catch {
+        return []
+    }
 }
 
 async function getLatestEpisodeLink(animeUrl) {

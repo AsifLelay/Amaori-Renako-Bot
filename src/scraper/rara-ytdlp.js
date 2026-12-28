@@ -17,17 +17,25 @@ import crypto from "crypto";
 const run = promisify(exec);
 
 // ═══ Resolver binary yt-dlp & ffmpeg ═══
-// Prioritas: youtube-dl-exec (npm, ikut keinstall pas npm install) → yt-dlp sistem
+// Prioritas: vendor/yt-dlp (diunduh postinstall npm) → yt-dlp sistem
 let _ytdlpCmd = null;
 function getYtDlpCmd() {
   if (_ytdlpCmd !== null) return _ytdlpCmd;
-  const localBin = path.join(
+  const rootDir = path.join(
     path.dirname(fileURLToPath(import.meta.url)),
-    "../../node_modules/youtube-dl-exec/bin/yt-dlp",
+    "../..",
   );
-  if (fs.existsSync(localBin)) {
+  const exe = process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp";
+  const candidates = [
+    path.join(rootDir, "vendor/yt-dlp", exe),
+    // fallback kompatibilitas untuk instalasi lama
+    path.join(rootDir, "node_modules/youtube-dl-exec/bin", exe),
+    path.join(rootDir, "node_modules/youtube-dl-exec/bin/yt-dlp"),
+  ];
+  const localBin = candidates.find((p) => fs.existsSync(p));
+  if (localBin) {
     _ytdlpCmd = `"${localBin}"`;
-    console.log("[rara-ytdlp] ✅ pakai binary yt-dlp dari youtube-dl-exec (npm)");
+    console.log("[rara-ytdlp] ✅ pakai binary yt-dlp lokal");
   } else {
     _ytdlpCmd = "yt-dlp"; // sistem PATH (pip install yt-dlp)
   }

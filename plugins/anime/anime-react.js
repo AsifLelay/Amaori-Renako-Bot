@@ -1,7 +1,7 @@
 // RARA AI - MULTI DEVICE, AIZAT, MADE IN INDONESIA
-import axios from "axios";
 import { mediaResultCard, probeBuffer, probeMedia } from "../../src/lib/rara-media-result.js";
 import { raraWrap } from "../../src/lib/rara-menu-style.js";
+import { fetchAnimeReaction, downloadReaction } from "../../src/lib/rara-anime-reaction.js";
 
 const REACTION_MAP = {
   animereact: "waifu", animehug: "hug", animekiss: "kiss", animecry: "cry",
@@ -46,19 +46,14 @@ async function handler(m, { sock }) {
     const label = REACTION_LABELS[type] || type;
 
     await m.react("🕒");
-    const { data } = await axios.get(`https://waifu.pics/api/sfw/${type}`, {
-      timeout: 15000, headers: { "User-Agent": "Mozilla/5.0" },
-    });
-
-    if (!data || !data.url) {
+    const fetched = await fetchAnimeReaction({ best: type });
+    if (!fetched?.url) {
       await m.react("❌");
       return m.reply(raraWrap("animereact", "Gagal ambil anime reaction. Coba lagi.", "error"));
     }
+    const { url, source } = fetched;
 
-    const imgRes = await axios.get(data.url, {
-      responseType: "arraybuffer", timeout: 30000, headers: { "User-Agent": "Mozilla/5.0" },
-    });
-    const buffer = Buffer.from(imgRes.data);
+    const buffer = await downloadReaction(url, source);
 
     let target = "";
     let mentions = [];
@@ -72,8 +67,8 @@ async function handler(m, { sock }) {
     await m.react("🐣");
     const senderName = m.pushName || "kamu";
     const caption = `${senderName} ${label} ${target} 💕`;
-    const eng = data.url.includes("waifu.pics") ? "waifu.pics" : "nekos.best";
-    const card = await dlCard(data.url.endsWith(".gif") ? "gif" : "gambar", { buffer }, [["Aksi", String(label || "Reaction")], ["Target", target], ["Engine", eng]]);
+    const eng = source;
+    const card = await dlCard(/\.gif(?:[?#]|$)/i.test(url) ? "gif" : "gambar", { buffer }, [["Aksi", String(label || "Reaction")], ["Target", target], ["Engine", eng]]);
     const fullCap = card ? `${caption}\n\n${card}` : caption;
     return await sock.sendMessage(m.chat, { image: buffer, caption: fullCap, mentions });
   } catch (err) {

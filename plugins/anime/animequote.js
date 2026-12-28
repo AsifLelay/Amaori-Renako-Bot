@@ -3,10 +3,9 @@ import { raraWrap } from '../../src/lib/rara-menu-style.js'
 
 const pluginConfig = {
   name: "animequote",
-  alias: ["animequote"],
-  aliases: ["animequote", "quotesanime", "quotanime", "kataanime"],
+  alias: ["animequote", "quotesanime", "quotanime", "kataanime"],
   category: "anime",
-  description: "Kumpulan quote anime terkenar - Naruto, One Piece, AoT, dll",
+  description: "Kumpulan quote anime terkenal - Naruto, One Piece, AoT, dll",
   usage: ".animequote | .animequote <nomor>",
   example: ".animequote | .animequote 1",
   isGroupOnly: false,
@@ -17,7 +16,7 @@ const QUOTES = [
   { no: 2, anime: "Naruto", karakter: "Uchiha Itachi", quote: "It is not wise to judge others based on your own preconceptions. When you stop imagining things, you will learn their true nature.", indo: "Tidak bijaksana menilai orang lain berdasarkan prasangka sendiri. Saat kau berhenti membayangkan, kau akan melihat sifat asli mereka." },
   { no: 3, anime: "Naruto", karakter: "Hatake Kakashi", quote: "In the ninja world, those who break the rules are scum, that's true. But those who abandon their friends are worse than scum.", indo: "Di dunia ninja, yang melanggar aturan adalah sampah, itu benar. Tapi yang meninggalkan teman lebih buruk dari sampah." },
   { no: 4, anime: "One Piece", karakter: "Monkey D. Luffy", quote: "If you don't take risks, you can't create a future!", indo: "Jika kau tidak mengambil risiko, kau tidak bisa menciptakan masa depan!" },
-  { no: 5, anime: "One Piece", karakter: "Portgas D. Ace", quote: "You should be able to go forward with the things you treasure. Live and die by that belief!", indo: "Kau harus bisa maju dengan hal-hal yang kau syangi. Hidup dan mati dengan keyakinan itu!" },
+  { no: 5, anime: "One Piece", karakter: "Portgas D. Ace", quote: "You should be able to go forward with the things you treasure. Live and die by that belief!", indo: "Kau harus bisa maju dengan hal-hal yang kau sayangi. Hidup dan mati dengan keyakinan itu!" },
   { no: 6, anime: "One Piece", karakter: "Dr. Hiluluk", quote: "When do you think people die? When they are forgotten!", indo: "Kapan orang mati? Saat mereka dilupakan!" },
   { no: 7, anime: "Attack on Titan", karakter: "Eren Yeager", quote: "I don't want to die like this! I want to live! I want to keep living!", indo: "Aku tidak ingin mati seperti ini! Aku ingin hidup! Aku ingin terus hidup!" },
   { no: 8, anime: "Attack on Titan", karakter: "Levi Ackerman", quote: "The only thing we're allowed to do is believe that we won't regret the choice we made.", indo: "Satu-satunya yang boleh kita lakukan adalah percaya bahwa kita tidak akan menyesali pilihan yang kita buat." },
@@ -71,8 +70,8 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
         lines.push(q.no + ". " + q.anime + " - " + q.karakter)
       })
       lines.push("")
-      lines.push("Cara: " + usedPrefix + "animequote <nomor>")
-      lines.push("Atau ketik " + usedPrefix + "animequote untuk random")
+      lines.push("Cara: " + (m.prefix || ".") + "animequote <nomor>")
+      lines.push("Atau ketik " + (m.prefix || ".") + "animequote untuk random")
       return m.reply(raraWrap("Anime Quote", lines.join("\n")))
     }
 

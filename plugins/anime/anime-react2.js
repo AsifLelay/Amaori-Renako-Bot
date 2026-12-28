@@ -1,39 +1,39 @@
 // RARA AI - MULTI DEVICE, AIZAT, MADE IN INDONESIA
-import axios from "axios";
 import { mediaResultCard, probeBuffer, probeMedia } from "../../src/lib/rara-media-result.js";
 import { raraWrap } from "../../src/lib/rara-menu-style.js";
 import te from "../../src/lib/rara-error.js";
+import { fetchAnimeReaction, downloadReaction } from "../../src/lib/rara-anime-reaction.js";
 
-// Reactions yang BELUM ada di anime-react.js (V1)
+// Reactions V2: kategori reaction GIF + gambar anime (lewat helper reaction)
 const RX_MAP = {
-  animeawoo: { api: "waifu", cat: "awoo", label: "Awoo~" },
-  animebonk: { api: "waifu", cat: "bonk", label: "Bonk!" },
-  animebully: { api: "waifu", cat: "bully", label: "Bully" },
-  animecringe: { api: "waifu", cat: "cringe", label: "Cringe" },
-  animeglomp: { api: "waifu", cat: "glomp", label: "Glomp!" },
-  animekill: { api: "waifu", cat: "kill", label: "Kill" },
-  animelick: { api: "waifu", cat: "lick", label: "Lick" },
-  animemegumin: { api: "waifu", cat: "megumin", label: "Megumin!" },
-  animeshinobu: { api: "waifu", cat: "shinobu", label: "Shinobu~" },
-  animesmug: { api: "waifu", cat: "smug", label: "Smug" },
-  animesmug2: { api: "waifu", cat: "smug", label: "Smug" },
-  animespank: { api: "waifu", cat: "spank", label: "Spank!" },
-  animetickle: { api: "waifu", cat: "tickle", label: "Tickle!" },
-  animetickle2: { api: "waifu", cat: "tickle", label: "Tickle!" },
-  animeyeet: { api: "waifu", cat: "yeet", label: "Yeet!" },
-  animecuddle: { api: "waifu", cat: "cuddle", label: "Cuddle~" },
-  animewaifu2: { api: "waifu", cat: "waifu", label: "Waifu~" },
-  animesmile: { api: "waifu", cat: "smile", label: "Smile~" },
-  animefeed: { api: "nekos", cat: "feed", label: "Feed~" },
-  animefoxgirl: { api: "nekos", cat: "fox_girl", label: "Fox Girl~" },
-  animegecg: { api: "nekos", cat: "gecg", label: "GECG" },
-  animegoose: { api: "nekos", cat: "goose", label: "Goose!" },
-  animelizard: { api: "nekos", cat: "lizard", label: "Random lizard" },
-  animemeow: { api: "nekos", cat: "meow", label: "Meow~" },
-  animewoof: { api: "nekos", cat: "woof", label: "Woof!" },
-  animeavatar: { api: "nekos", cat: "avatar", label: "Anime Avatar" },
-  animewallpaper2: { api: "nekos", cat: "wallpaper", label: "Anime Wallpaper" },
-  anime8ball: { api: "nekos", cat: "8ball", label: "8ball" },
+  animeawoo: { best: "kitsune", fallbackLife: "fox_girl", label: "Awoo~" },
+  animebonk: { best: "bonk", label: "Bonk!" },
+  animebully: { best: "bonk", label: "Bully" },
+  animecringe: { best: "facepalm", label: "Cringe" },
+  animeglomp: { best: "hug", label: "Glomp!" },
+  animekill: { best: "shoot", label: "Kill" },
+  animelick: { best: "nom", label: "Lick" },
+  animemegumin: { best: "waifu", label: "Megumin!" },
+  animeshinobu: { best: "waifu", label: "Shinobu~" },
+  animesmug: { best: "smug", label: "Smug" },
+  animesmug2: { best: "smug", label: "Smug" },
+  animespank: { best: "slap", label: "Spank!" },
+  animetickle: { best: "tickle", label: "Tickle!" },
+  animetickle2: { best: "tickle", label: "Tickle!" },
+  animeyeet: { best: "yeet", label: "Yeet!" },
+  animecuddle: { best: "cuddle", label: "Cuddle~" },
+  animewaifu2: { best: "waifu", life: "waifu", label: "Waifu~" },
+  animesmile: { best: "smile", label: "Smile~" },
+  animefeed: { best: "feed", life: "feed", label: "Feed~" },
+  animefoxgirl: { life: "fox_girl", fallbackBest: "kitsune", label: "Fox Girl~" },
+  animegecg: { life: "gecg", fallbackBest: "waifu", label: "GECG" },
+  animegoose: { life: "goose", label: "Goose!" },
+  animelizard: { life: "lizard", label: "Random lizard" },
+  animemeow: { life: "meow", fallbackBest: "neko", label: "Meow~" },
+  animewoof: { life: "woof", fallbackBest: "neko", label: "Woof!" },
+  animeavatar: { life: "avatar", label: "Anime Avatar" },
+  animewallpaper2: { life: "wallpaper", label: "Anime Wallpaper" },
+  anime8ball: { life: "8ball", label: "8ball" },
 };
 
 const pluginConfig = {
@@ -46,7 +46,6 @@ const pluginConfig = {
   isOwner: false, isPremium: false, isGroup: false, isPrivate: false,
   cooldown: 5, energi: 1, isEnabled: true,
 };
-
 
 async function dlCard(type, probe, request) {
   try {
@@ -67,14 +66,9 @@ async function handler(m, { sock }) {
 
     await sock.sendMessage(from, { react: { text: "🕒", key: m.key } });
 
-    let url;
-    if (rx.api === "waifu") {
-      const res = await axios.get(`https://api.waifu.pics/sfw/${rx.cat}`);
-      url = res.data?.url;
-    } else {
-      const res = await axios.get(`https://nekos.life/api/v2/img/${rx.cat}`);
-      url = res.data?.url;
-    }
+    const fetched = await fetchAnimeReaction(rx);
+    const url = fetched?.url || "";
+    const source = fetched?.source || "";
 
     if (!url) {
       await sock.sendMessage(from, { react: { text: "❌", key: m.key } });
@@ -88,14 +82,27 @@ async function handler(m, { sock }) {
       const targetName = mentioned.split("@")[0];
       caption = `@${m.sender.split("@")[0]} ${rx.label} @${targetName}`;
     }
+    const mentions = mentioned ? [mentioned, m.sender] : [];
 
-    const eng = url.includes("waifu.pics") ? "waifu.pics" : "nekos.best";
-    const card = await dlCard("gambar", { url }, [["Aksi", String(rx.label || "Reaction")], ["Target", mentioned && mentioned !== m.sender ? "@" + mentioned.split("@")[0] : m.pushName || m.sender], ["Engine", eng]]);
-    await sock.sendMessage(from, {
-      image: { url },
-      caption: card ? `${caption}\n\n${card}` : caption,
-      mentions: mentioned ? [mentioned, m.sender] : []
-    }, { quoted: m });
+    const targetLabel = mentioned && mentioned !== m.sender ? "@" + mentioned.split("@")[0] : m.pushName || m.sender;
+    const eng = source;
+    let buffer = null;
+    try { buffer = await downloadReaction(url, source); } catch { buffer = null; }
+
+    if (buffer) {
+      const isGif = /\.gif(?:[?#]|$)/i.test(url);
+      const card = await dlCard(isGif ? "gif" : "gambar", { buffer }, [["Aksi", String(rx.label || "Reaction")], ["Target", targetLabel], ["Engine", eng]]);
+      const fullCap = card ? `${caption}\n\n${card}` : caption;
+      if (isGif) {
+        await sock.sendMessage(from, { video: buffer, gifPlayback: true, caption: fullCap, mentions }, { quoted: m });
+      } else {
+        await sock.sendMessage(from, { image: buffer, caption: fullCap, mentions }, { quoted: m });
+      }
+    } else {
+      const card = await dlCard("gambar", { url }, [["Aksi", String(rx.label || "Reaction")], ["Target", targetLabel], ["Engine", eng]]);
+      const fullCap = card ? `${caption}\n\n${card}` : caption;
+      await sock.sendMessage(from, { image: { url }, caption: fullCap, mentions }, { quoted: m });
+    }
 
     await sock.sendMessage(from, { react: { text: "🐣", key: m.key } });
   } catch (err) {

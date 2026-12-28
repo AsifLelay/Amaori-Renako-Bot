@@ -3,8 +3,7 @@ import { raraWrap } from '../../src/lib/rara-menu-style.js'
 
 const pluginConfig = {
   name: "animegenre",
-  alias: ["animegenre"],
-  aliases: ["animegenre", "genremanga", "animekategorinfo", "daftargenre"],
+  alias: ["animegenre", "genremanga", "animekategorinfo", "daftargenre"],
   category: "anime",
   description: "Panduan genre anime & manga - penjelasan & rekomendasi",
   usage: ".animegenre | .animegenre <nomor>",
@@ -53,8 +52,8 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
         lines.push(g.no + ". " + g.nama + " - " + g.arti)
       })
       lines.push("")
-      lines.push("Cara: " + usedPrefix + "animegenre <nomor>")
-      lines.push("Contoh: " + usedPrefix + "animegenre 5")
+      lines.push("Cara: " + (m.prefix || ".") + "animegenre <nomor>")
+      lines.push("Contoh: " + (m.prefix || ".") + "animegenre 5")
       return m.reply(raraWrap("Genre Anime", lines.join("\n")))
     }
 

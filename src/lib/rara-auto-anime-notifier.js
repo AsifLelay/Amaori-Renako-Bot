@@ -357,32 +357,73 @@ export async function getSeasonPreview(limit = 10) {
   const year = now.getFullYear();
   const month = now.getMonth() + 1;
   const season = month <= 3 ? "winter" : month <= 6 ? "spring" : month <= 9 ? "summer" : "fall";
-  // Jikan sering 504 pas MAL sibuk — 1x retry dengan jeda
-  let res;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      res = await axios.get(`${JIKAN_ENDPOINT}/seasons/${year}/${season}`, { headers: HEADERS, timeout: 15_000 });
-      break;
-    } catch (e) {
-      if (attempt === 0 && String(e?.response?.status) === "504") {
-        await new Promise((r) => setTimeout(r, 3000));
-        continue;
+  // Jikan sering timeout/504 saat MAL sibuk: coba singkat, lalu fallback AniList.
+  try {
+    let res;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        res = await axios.get(`${JIKAN_ENDPOINT}/seasons/${year}/${season}`, { headers: HEADERS, timeout: 6_000 });
+        break;
+      } catch (e) {
+        if (attempt === 0 && String(e?.response?.status) === "504") {
+          await new Promise((r) => setTimeout(r, 1500));
+          continue;
+        }
+        throw e;
       }
-      throw e;
     }
+    const data = res.data?.data || [];
+    if (data.length) {
+      return {
+        season, year,
+        list: data.slice(0, limit).map((a) => ({
+          title: a.title || "N/A",
+          episodes: a.episodes || "?",
+          score: a.score || "N/A",
+          status: a.status || "Unknown",
+          synopsis: String(a.synopsis || "Tidak ada synopsis").replace(/\s+/g, " ").slice(0, 120),
+          image: a.images?.jpg?.image_url || null,
+          year: a.year || year,
+          genres: a.genres?.map((g) => g.name).join(", ") || "Unknown",
+        })),
+      };
+    }
+  } catch (e) {
+    logger.warn?.("anime-notifier", `Jikan seasonal gagal (${e.message}) -> fallback AniList`);
   }
-  const data = res.data?.data || [];
+
+  const seasonMap = { winter: "WINTER", spring: "SPRING", summer: "SUMMER", fall: "FALL" };
+  const query = `query ($season: MediaSeason, $year: Int, $perPage: Int) {
+    Page(page: 1, perPage: $perPage) {
+      media(type: ANIME, season: $season, seasonYear: $year, sort: POPULARITY_DESC) {
+        title { romaji english }
+        episodes
+        averageScore
+        status
+        description(asHtml: false)
+        coverImage { large }
+        seasonYear
+        genres
+      }
+    }
+  }`;
+  const res = await axios.post(
+    ANILIST_ENDPOINT,
+    { query, variables: { season: seasonMap[season], year, perPage: limit } },
+    { headers: HEADERS, timeout: 15_000 },
+  );
+  const media = res.data?.data?.Page?.media || [];
   return {
     season, year,
-    list: data.slice(0, limit).map((a) => ({
-      title: a.title || "N/A",
+    list: media.slice(0, limit).map((a) => ({
+      title: a.title?.english || a.title?.romaji || "N/A",
       episodes: a.episodes || "?",
-      score: a.score || "N/A",
+      score: a.averageScore ? (a.averageScore / 10).toFixed(1) : "N/A",
       status: a.status || "Unknown",
-      synopsis: String(a.synopsis || "Tidak ada synopsis").replace(/\s+/g, " ").slice(0, 120),
-      image: a.images?.jpg?.image_url || null,
-      year: a.year || year,
-      genres: a.genres?.map((g) => g.name).join(", ") || "Unknown",
+      synopsis: String(a.description || "Tidak ada synopsis").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").slice(0, 120),
+      image: a.coverImage?.large || null,
+      year: a.seasonYear || year,
+      genres: (a.genres || []).join(", ") || "Unknown",
     })),
   };
 }

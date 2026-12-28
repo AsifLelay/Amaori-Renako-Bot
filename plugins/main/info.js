@@ -5,7 +5,6 @@ import fs from "fs";
 import path from "path";
 import { getWeatherFooter } from "../../src/lib/rara-weather-footer.js";
 import { sendMenuCard } from "../../src/lib/rara-menu-card.js";
-import { sendMenuAudio } from "../../src/lib/send-menu.js";
 import { getPluginCount, getCategories } from "../../src/lib/rara-plugins.js";
 import { getCaseCount } from "../../case/rara.js";
 import { getDatabase } from "../../src/lib/rara-database.js";
@@ -168,8 +167,6 @@ ${toSC("Amaori Renako Bot")}`;
       plain: true,
       title: `${toSC(botName)} — ${toSC("Info")}`,
     });
-
-    try { await sendMenuAudio(sock, m, db, false); } catch {}
   } catch (e) {
     console.error("[info] handler error:", e.message);
     try { await m.reply(raraError("Info", "Ada error nih, coba lagi ya")); } catch {}

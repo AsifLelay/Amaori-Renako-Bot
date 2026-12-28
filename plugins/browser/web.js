@@ -87,13 +87,20 @@ const PRESETS = {
       const query = args.join(" ").trim();
       if (!query) return "https://m.youtube.com";
       // Query → resolve video pertama via yt-dlp (timeout 10 dtk)
-      // Binary: youtube-dl-exec (npm) kalau ada, sisanya PATH sistem.
+      // Binary: vendor/yt-dlp (postinstall npm) kalau ada, sisanya PATH sistem.
       try {
-        const localBin = path.join(
+        const rootDir = path.join(
           path.dirname(fileURLToPath(import.meta.url)),
-          "../../node_modules/youtube-dl-exec/bin/yt-dlp"
+          "../.."
         );
-        const ytdlp = fsSync.existsSync(localBin) ? localBin : "yt-dlp";
+        const exe = process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp";
+        const candidates = [
+          path.join(rootDir, "vendor/yt-dlp", exe),
+          path.join(rootDir, "node_modules/youtube-dl-exec/bin", exe),
+          path.join(rootDir, "node_modules/youtube-dl-exec/bin/yt-dlp"),
+        ];
+        const localBin = candidates.find((p) => fsSync.existsSync(p));
+        const ytdlp = localBin || "yt-dlp";
         const videoUrl = await new Promise((resolve, reject) => {
           execFile(
             ytdlp,

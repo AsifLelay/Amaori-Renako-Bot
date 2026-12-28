@@ -3,8 +3,7 @@ import { raraWrap } from '../../src/lib/rara-menu-style.js'
 
 const pluginConfig = {
   name: "animechar",
-  alias: ["animechar"],
-  aliases: ["animechar", "karakteranime", "charinfo", "animecharinfo"],
+  alias: ["animechar", "karakteranime", "charinfo", "animecharinfo"],
   category: "anime",
   description: "Database karakter anime terkenal - profil, ability, trivia",
   usage: ".animechar | .animechar <nomor>",
@@ -47,8 +46,8 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
         lines.push(c.no + ". " + c.nama + " (" + c.anime + ")")
       })
       lines.push("")
-      lines.push("Cara: " + usedPrefix + "animechar <nomor>")
-      lines.push("Contoh: " + usedPrefix + "animechar 5")
+      lines.push("Cara: " + (m.prefix || ".") + "animechar <nomor>")
+      lines.push("Contoh: " + (m.prefix || ".") + "animechar 5")
       return m.reply(raraWrap("Karakter Anime", lines.join("\n")))
     }
 

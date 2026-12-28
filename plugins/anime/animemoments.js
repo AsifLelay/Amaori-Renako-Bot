@@ -3,8 +3,7 @@ import { raraWrap } from '../../src/lib/rara-menu-style.js'
 
 const pluginConfig = {
   name: "animemoments",
-  alias: ["animemoments"],
-  aliases: ["animemoments", "animebestmoments", "topmoments", "momentsanime"],
+  alias: ["animemoments", "animebestmoments", "topmoments", "momentsanime"],
   category: "anime",
   description: "Momen paling epik & ikonik dalam sejarah anime",
   usage: ".animemoments | .animemoments <nomor>",
@@ -13,18 +12,18 @@ const pluginConfig = {
 }
 
 const MOMENTS = [
-  { no: 1, anime: "Naruto", momen: "Naruto vs Pain", episode: "Episode 166-167", deskripsi: "Narula kembali ke Konoha setelah training Sage Mode, melawan Pain sendirian. Momen Hinata melindungi Naruto & Pain 'membunuh' dia memicu Naruto berubah ke mode 6 ekor Kurama. Pertarungan paling epik dalam Naruto." },
+  { no: 1, anime: "Naruto", momen: "Naruto vs Pain", episode: "Episode 166-167", deskripsi: "Naruto kembali ke Konoha setelah training Sage Mode, melawan Pain sendirian. Momen Hinata melindungi Naruto & Pain 'membunuh' dia memicu Naruto berubah ke mode 6 ekor Kurama. Pertarungan paling epik dalam Naruto." },
   { no: 2, anime: "Naruto", momen: "Kushina & Minato Mengorbankan Diri", episode: "Episode 328-329", deskripsi: "Orang tua Naruto mengorbankan jiwa mereka untuk menyegel Kurama & melindungi Naruto yang baru lahir. Momen paling emosional dalam Naruto. Kushina berpesan: 'Jangan terlalu banyak makan ramen'." },
   { no: 3, anime: "One Piece", momen: "Luffy Punch Charloss (Celestial Dragon)", episode: "Episode 396", deskripsi: "Luffy memukul Charloss, seorang Celestial Dragon (Tuhan Dunia), karena menembak Hachi. Tidak ada yang berani memukul CD dalam 800 tahun. Luffy melakukannya tanpa ragu. Momen paling 'Luffy' dalam One Piece." },
   { no: 4, anime: "One Piece", momen: "Ace Death di Marineford", episode: "Episode 483", deskripsi: "Ace melindungi Luffy dari pukulan magma Akainu. Saat dia meninggal di pelukan Luffy, dengan senyum & terima kasih. Momen paling menyedihkan dalam One Piece. Luffy patah hati & hancur." },
-  { no: 5, anime: "Attack on Titan", momen: "Eren Bangkit di Season 2", episode: "Episode 35", deskripsi: "Eren mengeluarkan kekuatan 'Coordinate' untuk pertama kalinya, mengontrol Titan yang menyerang. Skitar & semua orang terkejut. Momen yang mengubah arah cerita AoT." },
+  { no: 5, anime: "Attack on Titan", momen: "Eren Bangkit di Season 2", episode: "Episode 35", deskripsi: "Eren mengeluarkan kekuatan 'Coordinate' untuk pertama kalinya, mengontrol Titan yang menyerang. Semua orang terkejut. Momen yang mengubah arah cerita AoT." },
   { no: 6, anime: "Attack on Titan", momen: "Rumbling Mulai", episode: "Episode 78", deskripsi: "Eren menyentuh Zeke, mengaktifkan Founding Titan, & membangunkan semua Colossal Titan di dalam dinding. Rumbling dimulai. Dunia menyaksikan kiamat. Momen paling menegangkan dalam AoT." },
   { no: 7, anime: "Demon Slayer", momen: "Tanjiro vs Rui (Hinokami Kagura)", episode: "Episode 19", deskripsi: "Tanjiro menggunakan Hinokami Kagura (Sun Breathing) untuk pertama kalinya melawan Rui (Lower Moon 5). Animasi ufotable puncak. Momen yang mendefinisikan Demon Slayer & membuatnya viral." },
   { no: 8, anime: "Demon Slayer", momen: "Rengoku vs Akaza", episode: "Movie: Mugen Train", deskripsi: "Rengoku melawan Akaza (Upper Moon 3) sendirian melindungi penumpang. Rengoku kalah tapi tidak menyerah sampai mati. 'Set your heart ablaze!' Momen paling heroik dalam Demon Slayer." },
   { no: 9, anime: "Jujutsu Kaisen", momen: "Gojo vs Sukuna", episode: "Episode 47 (S2)", deskripsi: "Gojo melawan Sukuna dalam Domain Expansion. Hollow Purple, Unlimited Void, domain clash. Pertarungan paling dinanti dalam JJK. Kekuatan penuh Gojo untuk pertama kalinya." },
   { no: 10, anime: "Jujutsu Kaisen", momen: "Toji vs Gojo (Kaibutsu)", episode: "Episode 38", deskripsi: "Toji (yang tidak punya cursed energy) melawan Gojo (terkuat). Toji memenangkan pertarungan pertama, tapi Gojo 'bangkit' dengan Reverse Cursed Technique & menang. Momen paling tidak terduga." },
   { no: 11, anime: "Death Note", momen: "L Death", episode: "Episode 25", deskripsi: "Light memanipulasi Rem untuk membunuh L. L meninggal dengan tersenyum, menghapus buku Death Note Light. Momen paling mengejutkan dalam Death Note. Konfrontasi terbesar berakhir." },
-  { no: 12, anime: "Fullmetal Alchemist: Brotherhood", momen: "Hughe's Death", episode: "Episode 25", deskripsi: "Letnan Colonel Hughes dibunuh karena terlalu dekat dengan kebenaran. Saat dia meninggal, dia melihat foto keluarganya & berkata: 'Elicia, aku tidak bisa pergi'. Momen paling menyedihkan dalam FMA." },
+  { no: 12, anime: "Fullmetal Alchemist: Brotherhood", momen: "Hughes' Death", episode: "Episode 25", deskripsi: "Letnan Colonel Hughes dibunuh karena terlalu dekat dengan kebenaran. Saat dia meninggal, dia melihat foto keluarganya & berkata: 'Elicia, aku tidak bisa pergi'. Momen paling menyedihkan dalam FMA." },
   { no: 13, anime: "Hunter x Hunter", momen: "Gon vs Pitou (Adult Gon)", episode: "Episode 131", deskripsi: "Gon kehilangan akal sehat setelah Kite dibunuh Pitou. Dia mengorbankan segalanya untuk kekuatan, berubah jadi 'Adult Gon'. Kekuatan melampaui Netero. Momen paling gelap dalam HxH." },
   { no: 14, anime: "My Hero Academia", momen: "All Might vs All For One", episode: "Episode 76", deskripsi: "All Might (dalam mode kelemahan) melawan All For One dengan kekuatan terakhir. 'United States of Smash!' Momen All Might mengorbankan kekuatannya untuk masa depan. Penonton menangis." },
   { no: 15, anime: "Dragon Ball Z", momen: "Gohan SSJ2 vs Cell", episode: "Episode 184-191", deskripsi: "Gohan pecah marah setelah Android 16 menyuruhnya melawan, berubah jadi SSJ2 untuk pertama kalinya. Momen Gohan melampaui ayahnya. 'You're fighting for yourself' menjadi momen ikonik." },
@@ -48,8 +47,8 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
         lines.push(mm.no + ". " + mm.anime + " - " + mm.momen)
       })
       lines.push("")
-      lines.push("Cara: " + usedPrefix + "animemoments <nomor>")
-      lines.push("Contoh: " + usedPrefix + "animemoments 7")
+      lines.push("Cara: " + (m.prefix || ".") + "animemoments <nomor>")
+      lines.push("Contoh: " + (m.prefix || ".") + "animemoments 7")
       return m.reply(raraWrap("Momen Anime", lines.join("\n")))
     }
 

@@ -47,7 +47,7 @@ function usageText() {
     `.nonton anibiplay detail <slug>\n` +
     `.nonton anibiplay episode <slug> <nomor>\n` +
     `.nonton anibiplay explore [genre] [halaman]\n` +
-    `.nonton otakudesu\n` +
+    `.nonton otakudesu [ongoing|complete]\n` +
     `.nonton animelovers ongoing|baru|jadwal|movie|rekomendasi\n` +
     `.nonton animelovers cari <judul>\n` +
     `.nonton animelovers detail <slug>\n` +
@@ -55,6 +55,20 @@ function usageText() {
     `Contoh:\n.nonton anibiplay cari one piece\n.nonton animelovers ongoing\n\n` +
     `_animelovers kadang diblokir upstream (anti-bot, ~20-40% sukses) — udah otomatis retry. wotanim masih ditunda, lagi diblokir total._`
   );
+}
+
+// Fallback KyioAPI (gratis tanpa key) buat sumber otakudesu saat zelapi mati / key kosong.
+async function fetchKyioOtakudesu(action = "complete", q = "") {
+  try {
+    const usp = new URLSearchParams({ action });
+    if (q) usp.set("q", q);
+    const res = await fetch(`https://api.kyio.web.id/api/v2/anime/otakudesu?${usp.toString()}`, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36" },
+      signal: AbortSignal.timeout(20000),
+    });
+    const json = await res.json().catch(() => null);
+    return json?.status === true && Array.isArray(json.result) && json.result.length ? json.result : null;
+  } catch { return null; }
 }
 
 async function handler(m) {
@@ -84,8 +98,20 @@ async function handler(m) {
 
     // ── OTAKUDESU: satu-satunya action reliable = ongoing+complete list ──
     if (source === "otakudesu") {
-      const r = await zelAnimeGet("otakudesu", { action: "complete" });
+      const otakAction = action === "ongoing" || action === "complete" ? action : "complete";
+      const r = await zelAnimeGet("otakudesu", { action: otakAction });
       if (!r.ok) {
+        const list = await fetchKyioOtakudesu(otakAction);
+        if (list) {
+          const lines = list.slice(0, 20).map((a, i) => {
+            const meta = otakAction === "ongoing"
+              ? `Ep ${a.episode ?? "?"} • ${a.jadwal_tayang || a.updated_at || "-"}`
+              : `${a.total_episode ?? "?"} eps${a.rating ? ` • ⭐ ${a.rating}` : ""}`;
+            return `${i + 1}. *${a.title || "?"}* — ${meta}`;
+          });
+          await m.react("🐣");
+          return m.reply(raraWrap("nonton", `Anime *Otakudesu ${otakAction}* (sumber Kyio):\n\n${lines.join("\n")}\n\n_${list.length} anime (menampilkan ${Math.min(list.length, 20)})_`, "info"));
+        }
         await m.react("❌");
         return m.reply(raraWrap("nonton", `❌ Otakudesu gagal: ${r.error}`, "error"));
       }
@@ -136,7 +162,19 @@ async function handler(m) {
     // ── ANIBIPLAY ──
     if (action === "home" || !action) {
       const r = await zelAnimeGet("anibiplay/home");
-      if (!r.ok) { await m.react("❌"); return m.reply(raraWrap("nonton", `❌ Gagal ambil home: ${r.error}`, "error")); }
+      if (!r.ok) {
+        // Key zelapi belum diisi → pakai fallback Kyio otakudesu ongoing.
+        if (r.error === "API_KEY") {
+          const list = await fetchKyioOtakudesu("ongoing");
+          if (list) {
+            const lines = list.slice(0, 20).map((a, i) => `${i + 1}. *${a.title || "?"}* — Ep ${a.episode ?? "?"} • ${a.jadwal_tayang || a.updated_at || "-"}`);
+            await m.react("🐣");
+            return m.reply(raraWrap("nonton", `Anime *Ongoing* (sumber Kyio):\n\n${lines.join("\n")}\n\n_${list.length} anime (menampilkan ${Math.min(list.length, 20)})_`, "info"));
+          }
+        }
+        await m.react("❌");
+        return m.reply(raraWrap("nonton", `❌ Gagal ambil home: ${r.error}`, "error"));
+      }
       await m.react("🐣");
       return m.reply(raraWrap("nonton", renderAnibiplayHome(r.data).join("\n"), "info"));
     }
@@ -144,7 +182,18 @@ async function handler(m) {
     if (action === "cari" || action === "search") {
       if (!rest) return m.reply(raraWrap("nonton", "Contoh: .nonton anibiplay cari one piece", "guide"));
       const r = await zelAnimeGet("anibiplay/search", { q: rest });
-      if (!r.ok) { await m.react("❌"); return m.reply(raraWrap("nonton", `❌ Pencarian gagal: ${r.error}`, "error")); }
+      if (!r.ok) {
+        if (r.error === "API_KEY") {
+          const list = await fetchKyioOtakudesu("search", rest);
+          if (list) {
+            const lines = list.slice(0, 20).map((a, i) => `${i + 1}. *${a.title || "?"}*${a.rating ? ` — ⭐ ${a.rating}` : ""}${a.status ? ` • ${a.status}` : ""}`);
+            await m.react("🐣");
+            return m.reply(raraWrap("nonton", `Hasil pencarian *"${rest}"* (sumber Kyio):\n\n${lines.join("\n")}`, "info"));
+          }
+        }
+        await m.react("❌");
+        return m.reply(raraWrap("nonton", `❌ Pencarian gagal: ${r.error}`, "error"));
+      }
       await m.react("🐣");
       return m.reply(raraWrap("nonton", renderAnibiplaySearch(r.data).join("\n"), "info"));
     }

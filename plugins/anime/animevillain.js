@@ -3,8 +3,7 @@ import { raraWrap } from '../../src/lib/rara-menu-style.js'
 
 const pluginConfig = {
   name: "animevillain",
-  alias: ["animevillain"],
-  aliases: ["animevillain", "animeantagonist", "topvillain", "villainanime"],
+  alias: ["animevillain", "animeantagonist", "topvillain", "villainanime"],
   category: "anime",
   description: "Database villain/antagonist anime terbaik",
   usage: ".animevillain | .animevillain <nomor>",
@@ -42,8 +41,8 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
         lines.push(v.no + ". " + v.nama + " (" + v.anime + ")")
       })
       lines.push("")
-      lines.push("Cara: " + usedPrefix + "animevillain <nomor>")
-      lines.push("Contoh: " + usedPrefix + "animevillain 1")
+      lines.push("Cara: " + (m.prefix || ".") + "animevillain <nomor>")
+      lines.push("Contoh: " + (m.prefix || ".") + "animevillain 1")
       return m.reply(raraWrap("Villain Anime", lines.join("\n")))
     }
 

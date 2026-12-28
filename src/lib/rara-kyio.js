@@ -32,16 +32,26 @@ export function getKyioApiKey() {
 }
 
 // ── HTTP DASAR ─────────────────────────────────────────────
-async function rawRequest(method, path, params, timeoutMs) {
+async function rawRequest(method, path, params, timeoutMs, opts = {}) {
   if (_http) return _http(method, path, params);
   const key = getKyioApiKey();
   const headers = { "User-Agent": KYIO_UA };
   if (key) headers["x-api-key"] = key;
   const url = `${KYIO_BASE}${path.startsWith("/") ? path : "/" + path}`;
   if ((method || "GET").toUpperCase() === "POST") {
+    // Sebagian endpoint POST (mis. tracemoe) menaruh param di query string,
+    // sisanya di body form-urlencoded.
+    const body = { ...(params || {}) };
+    const query = {};
+    for (const qk of (opts.postQuery || [])) {
+      if (body[qk] !== undefined) {
+        query[qk] = body[qk];
+        delete body[qk];
+      }
+    }
     headers["Content-Type"] = "application/x-www-form-urlencoded";
-    const res = await axios.post(url, new URLSearchParams(params || {}).toString(), {
-      headers, timeout: timeoutMs || 60000, responseType: "arraybuffer", validateStatus: () => true,
+    const res = await axios.post(url, new URLSearchParams(body).toString(), {
+      headers, params: query, timeout: timeoutMs || 60000, responseType: "arraybuffer", validateStatus: () => true,
     });
     return { status: res.status, headers: res.headers, data: res.data };
   }
@@ -208,7 +218,11 @@ async function trySendMediaUrl(sock, m, url, caption, raraWrap) {
 async function buildParams(m, entry, raraWrap) {
   const argsText = typeof m.text === "string" && m.text.trim() ? m.text.trim() : (m.args || []).join(" ").trim();
   const spec = entry.param || "q";
-  if (spec === "none") return { ok: true, params: {} };
+  const key = entry.paramKey || spec;
+  const fixed = entry.fixed && typeof entry.fixed === "object" ? { ...entry.fixed } : {};
+  const done = (params) => ({ ok: true, params: { ...fixed, ...params } });
+
+  if (spec === "none") return done({});
   if (spec === "voice-text") {
     if (!argsText) return { ok: false, err: panduan(entry, raraWrap) };
     if (argsText.includes("|")) {
@@ -216,23 +230,28 @@ async function buildParams(m, entry, raraWrap) {
       const voice = argsText.slice(0, i).trim();
       const text = argsText.slice(i + 1).trim();
       if (!text) return { ok: false, err: panduan(entry, raraWrap) };
-      return { ok: true, params: { voice, text } };
+      return done({ voice, text });
     }
-    return { ok: true, params: { text: argsText } };
+    return done({ text: argsText });
   }
-  if (spec === "url" && !argsText) {
+  if (spec === "url") {
+    if (argsText) return done({ [key]: argsText });
     // Reply foto → upload jadi URL → pakai sebagai param url
     const q = m.quoted;
     if (q && (q.mtype === "imageMessage" || q.image || q.isImage)) {
       try {
         const raw = await q.download();
         const url = await uploadSeam(Buffer.from(raw));
-        return { ok: true, params: { url } };
+        return done({ [key]: url });
       } catch { /* lempar ke panduan */ }
     }
+    return { ok: false, err: panduan(entry, raraWrap) };
   }
-  if (!argsText) return { ok: false, err: panduan(entry, raraWrap) };
-  return { ok: true, params: { [spec]: argsText } };
+  if (!argsText) {
+    if (entry.optional !== undefined) return done({ [key]: String(entry.optional) });
+    return { ok: false, err: panduan(entry, raraWrap) };
+  }
+  return done({ [key]: argsText });
 }
 
 function panduan(entry, raraWrap) {
@@ -252,7 +271,7 @@ export async function runKyioTable(m, sock, table, opts = {}) {
 
   let status = 0, headers = {}, data = null;
   try {
-    ({ status, headers, data } = await rawRequest(entry.method || "GET", entry.path, built.params, entry.timeout));
+    ({ status, headers, data } = await rawRequest(entry.method || "GET", entry.path, built.params, entry.timeout, { postQuery: entry.postQuery }));
   } catch (e) {
     await m.reply(raraWrap("Kyio API", `❌ Gagal nyambung ke Kyio: ${e.message || e}`));
     return true;

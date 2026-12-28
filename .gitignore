@@ -27,6 +27,9 @@ tmp/
 rara.json/
 incoming_files/
 
+# Downloaded yt-dlp binary (created by npm postinstall)
+vendor/yt-dlp/
+
 # Generated model data
 src/data/models/
 skills/

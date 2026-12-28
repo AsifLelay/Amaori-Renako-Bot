@@ -421,7 +421,7 @@ async function main() {
           { name: "BMKG", fn: () => import("./src/lib/rara-bmkg-scheduler.js").then(m => m.initBmkgScheduler?.(sock)) },
           { name: "BMKG-Cuaca", fn: () => import("./src/lib/rara-bmkg-cuaca-scheduler.js").then(m => m.initCuacaScheduler?.(sock)) },
           { name: "Bencana", fn: () => import("./src/lib/rara-bencana.js").then(m => m.initBencanaMonitor?.(sock)) },
-          { name: "WxAlert", fn: () => import("./plugins/bencana/wxalert.js").then(m => m.initWxAlertMonitor?.(sock)) },
+          { name: "WxAlert", fn: () => import("./plugins/cuaca/wxalert.js").then(m => m.initWxAlertMonitor?.(sock)) },
           { name: "Briefing", fn: () => import("./src/lib/rara-briefing.js").then(m => m.initBriefingScheduler?.(sock)) },
           { name: "BotDoctor", fn: () => import("./src/lib/rara-botdoctor.js").then(m => m.initBotDoctorScheduler?.(sock)) },
           { name: "RentAuto", fn: () => import("./src/lib/rara-rent-auto.js").then(m => m.initRentAutoScheduler?.(sock)) },

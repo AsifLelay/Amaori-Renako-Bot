@@ -416,6 +416,7 @@ Cocok jalan di **Pterodactyl, VPS, Termux, dan Docker**.
 | [panduan/VPS-PANEL.md](panduan/VPS-PANEL.md) | Instal panel Pterodactyl + wings, egg, tunnel permanen, DNS, troubleshooting |
 | [panduan/9ROUTER.md](panduan/9ROUTER.md) | Gateway AI lokal (model aktif mengikuti key tersync) |
 | [panduan/INSTALASI-BOT.md](panduan/INSTALASI-BOT.md) | Panduan instalasi bot lengkap |
+| [panduan/DEPLOY-VPS-GRATIS.md](panduan/DEPLOY-VPS-GRATIS.md) | Deploy ke VPS gratis Oracle Cloud Always Free + script otomatis (`deploy/setup-vps.sh`) |
 | [panduan/AICALL.md](panduan/AICALL.md) | Stack panggilan suara AI |
 | [panduan/HIAI.md](panduan/HIAI.md) / [panduan/VOIPCALL.md](panduan/VOIPCALL.md) | AI agent MCP & telepon/video call |
 | [panduan/WEBPANEL.md](panduan/WEBPANEL.md) | Web dashboard |

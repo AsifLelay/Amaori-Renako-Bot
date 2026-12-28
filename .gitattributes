@@ -36,3 +36,6 @@
 *.docx -text
 *.xlsx -text
 *.pptx -text
+
+# Shell script wajib LF (dijalankan di Linux)
+*.sh text eol=lf

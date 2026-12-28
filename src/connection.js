@@ -318,6 +318,9 @@ async function startConnection(options = {}) {
   // Jalankan: node index.js --pairing 6281234567890  (atau --pairing=62...)
   // Override nomor pairing tanpa edit src/lib/config/bot-identity.js.
   const cliPairing = normalizePhone(parseCliPairing(process.argv || []));
+  // Fallback env PAIRING_NUMBER (untuk hosting/container yang tidak bisa kirim argumen CLI).
+  const envPairingRaw = String(process.env.PAIRING_NUMBER || "");
+  const envPairing = /^[0-9+\-\s()]+$/.test(envPairingRaw.trim()) ? normalizePhone(envPairingRaw) : "";
 
   // Baileys may persist `me` for a linked session while `registered` is false.
   // Treat the saved account identity as linked so npm start does not ask again.
@@ -337,6 +340,9 @@ async function startConnection(options = {}) {
     if (cliPairing) {
       usePairingCode = true;
       pairingNumber = cliPairing;
+    } else if (envPairing && envPairing.length >= 8) {
+      usePairingCode = true;
+      pairingNumber = envPairing;
     } else if (cfgValid) {
       // Nomor udah diset di bot identity → LANGSUNG pairing code, gak nanya lagi
       usePairingCode = true;

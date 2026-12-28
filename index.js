@@ -13,6 +13,7 @@
 //
 import path from "path";
 import fs from "fs";
+import http from "http";
 import config from "./config.js";
 // 🔹 SECURITY: log sanitizer — sensor apikey/token/authorization di SEMUA
 // console.log/error/warn sebelum modul lain di-import (biar semua log,
@@ -272,6 +273,25 @@ async function gracefulShutdown(signal) {
   process.exit(0);
 }
 
+// Platform health server (opsional): aktif hanya kalau APP_PORT / PORT di-set
+// (mis. hosting container yang mengharuskan app listen di port tertentu).
+// Bot WhatsApp tetap berjalan normal; server ini cuma menjawab 200 "ok".
+function startPlatformHealthServer() {
+  const port = Number(process.env.APP_PORT || process.env.PORT || 0);
+  if (!port) return;
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("ok");
+  });
+  server.on("error", (err) => {
+    logger.warn("system", `Health server gagal di port ${port}: ${err.message}`);
+  });
+  server.listen(port, "127.0.0.1", () => {
+    logger.info("system", `Health server aktif di 127.0.0.1:${port}`);
+  });
+  server.unref?.();
+}
+
 async function main() {
   await playBootSequence({
     name: config.bot?.name || "Amaori Renako Bot",
@@ -280,6 +300,7 @@ async function main() {
     mode: config.mode || "public",
   });
   setupAntiCrash();
+  startPlatformHealthServer();
 
   const dbPath = path.join(
     process.cwd(),

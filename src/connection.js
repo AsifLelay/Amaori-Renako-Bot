@@ -324,7 +324,14 @@ async function startConnection(options = {}) {
 
   // Baileys may persist `me` for a linked session while `registered` is false.
   // Treat the saved account identity as linked so npm start does not ask again.
-  const alreadyRegistered = state.creds.registered === true || Boolean(state.creds.me?.id);
+  // CATATAN: pairing code yang diminta tapi belum sempat dimasukkan di HP
+  // juga menyimpan `registered:true` + `me.name:"~"` (tanpa `account`).
+  // Sesi dianggap benar-benar tertaut hanya kalau `creds.account` sudah ada,
+  // supaya percobaan pairing berikutnya tetap minta kode (bukan jatuh ke QR).
+  const hasLinkedAccount = Boolean(state.creds.account);
+  const alreadyRegistered =
+    hasLinkedAccount &&
+    (state.creds.registered === true || Boolean(state.creds.me?.id));
   const cfgNumberRaw = String(config.session?.pairingNumber || "");
   const cfgNumber = normalizePhone(cfgNumberRaw);
   const cfgValid =
@@ -427,7 +434,7 @@ connectionState.sock = sock;
   extendSocket(sock);
 
 
-  if (usePairingCode && !sock.authState.creds.registered) {
+  if (usePairingCode && !sock.authState.creds.account) {
 
     let phoneNumber = pairingNumber;
 
@@ -636,11 +643,17 @@ connectionState.sock = sock;
 
       if (r) {
         connectionState.reconnectAttempts++;
-        const m = config.session?.maxReconnectAttempts || 5;
+        // Kalau sesi belum pernah tertaut (masih mode pairing), jangan berhenti
+        // di 5 percobaan: kode pairing yang kedaluwarsa harus minta kode baru
+        // terus sampai user sempat memasukkannya di WhatsApp.
+        const linkedAccount = Boolean(sock.authState.creds.account);
+        const m = linkedAccount ? (config.session?.maxReconnectAttempts || 5) : 1000;
         if (connectionState.reconnectAttempts <= m) {
           console.log("「 ✦ RECONNECT ✦ 」");
           console.log("");
-          console.log(`🕒 Percobaan ${connectionState.reconnectAttempts}/${m}`);
+          console.log(
+            `🕒 Percobaan ${connectionState.reconnectAttempts}/${linkedAccount ? m : "∞"}`,
+          );
           console.log("");
           console.log("");
           setTimeout(

@@ -1,6 +1,6 @@
-# Deploy Bot ke VPS Gratis — Oracle Cloud Always Free (ARM64)
+# Deploy Bot ke VPS Gratis — Uppcoder Spark (aktif) & Oracle Cloud Always Free
 
-Panduan ini menjelaskan cara mendapatkan **VPS gratis permanen** yang speknya cukup
+Panduan ini menjelaskan cara mendapatkan **server gratis permanen** yang speknya cukup
 untuk Amaori Renako Bot, lalu deploy otomatis sampai bot jalan dan siap pairing.
 
 > Spek yang dibutuhkan bot (lihat README → Spesifikasi Server):
@@ -9,7 +9,83 @@ untuk Amaori Renako Bot, lalu deploy otomatis sampai bot jalan dan siap pairing.
 
 ---
 
-## 1. Rekomendasi: Oracle Cloud Always Free — Ampere A1
+## 0. Deploy yang sedang aktif: Uppcoder Spark (gratis, tanpa kartu, selalu aktif)
+
+Bot produksi sekarang berjalan di **Uppcoder Spark** — bukan Oracle. Ini ringkasannya.
+
+| Item | Nilai |
+|---|---|
+| Portal | <https://portal.uppcoder.com> (login `akbarproid7` / email `akbarproid7@gmail.com`) |
+| Plan | **Spark — Free forever**, 1 stack selalu aktif, tanpa kartu kredit |
+| Resource | 1 vCPU · 2 GB RAM (kuota; kontainer 3 GB) · 2 GB disk · 10 GB transfer/bulan |
+| Batas ekstra | **500 CPU-detik/hari** (`cpu_seconds_per_day`, lihat panel Usage) |
+| Stack | `rara-bot` (Express / Node.js) — id `10573`, subscription `13717` |
+| App URL | <https://yixvacn7-express-rara-bot.apps-6.websson.cloud> (butuh login portal) |
+| Lokasi repo di kontainer | `/home/uppcoder/app` |
+| Runtime | Node.js v26.15.1 (pixi env `web-express`) |
+| Proses | supervisord → `startup-app.sh` → `node index.js` (bukan PM2) |
+| Log bot | `/home/uppcoder/log/framework-stdout.log` (alias `app-output.log`) & `framework-stderr.log` |
+| Session WhatsApp | `/home/uppcoder/app/storage/session` |
+| Health server | `index.js` listen `PORT` (8000) → `/health` balas `ok` |
+| Pairing | env `PAIRING_NUMBER=6285715585215`; kode kustom tetap `NOVAAI01` dari `src/connection.js` |
+
+### Akses ke server
+
+- Buka **portal → stack `rara-bot` → Terminal** (ttyd) atau **VS Code** atau tab **Files**.
+  Semuanya sudah login otomatis lewat sesi portal.
+- Dari terminal bisa juga `supervisorctl status` untuk melihat service.
+
+### Perintah operasional (di Terminal Uppcoder)
+
+```bash
+# lihat log bot
+tail -n 80 /home/uppcoder/log/framework-stdout.log | sed 's/\x1b\[[0-9;]*m//g'
+
+# restart bot dengan benar (hentikan dulu node lama supaya tidak dobel
+# — restart dari dashboard kadang hanya mematikan wrapper bash-nya)
+supervisorctl stop framework
+pkill -f 'node index.js'
+sleep 2
+supervisorctl start framework
+
+# update bot ke commit terbaru
+cd /home/uppcoder/app && git pull --ff-only
+supervisorctl stop framework && pkill -f 'node index.js'; sleep 2
+supervisorctl start framework
+
+# reset pairing (hapus sesi lalu minta kode baru NOVAAI01)
+rm -rf /home/uppcoder/app/storage/session/*
+supervisorctl stop framework && pkill -f 'node index.js'; sleep 2
+supervisorctl start framework
+```
+
+### Catatan penting Uppcoder Spark
+
+- **Pairing:** kode pairing di repo ini memakai kode kustom tetap `NOVAAI01`.
+  Bot akan minta kode baru otomatis tiap ±90 detik saat kode kedaluwarsa
+  (terus-menerus, tidak berhenti di 5 percobaan) sampai berhasil ditautkan.
+  Setelah tertaut, `storage/session/creds.json` berisi `account` dan `me`
+  (contoh `6285715585215:15@s.whatsapp.net`) — jangan hapus folder ini kecuali mau pairing ulang.
+- **Jangan restart dobel:** setelah `supervisorctl stop framework`, selalu cek
+  `ps aux | grep 'node index.js'` dan `pkill -f 'node index.js'` bila masih ada,
+  supaya tidak ada dua instance bot yang berebut sesi WhatsApp (error 440).
+- **Kuota:** 2 GB RAM (bot idle ±0,6–0,8 GB), 2 GB disk, dan **500 CPU-detik/hari**.
+  Pantau di portal → Usage. Hindari perintah berat (banyak sticker/video/9router) kalau
+  kuota CPU harian hampir habis.
+- **ToS 16.5:** app gratis tanpa aktivitas/login/visit bisa di-pause/dihapus —
+  pakai bot secara rutin dan sesekali buka portal. Clause 4.5 mengizinkan pasang
+  tool sendiri; bot tidak dilarang.
+- **Backup:** unduh `/home/uppcoder/app/storage/session` dan
+  `/home/uppcoder/app/src/database` lewat tab Files/VS Code secara berkala.
+- **Lokasi cadangan:** Hoody Free (akun sudah terdaftar, masih waitlist) dan
+  Oracle Cloud Always Free (butuh kartu) — lihat bagian di bawah kalau suatu saat
+  perlu pindah.
+
+---
+
+## 1. Alternatif terbaik kalau butuh spek besar: Oracle Cloud Always Free — Ampere A1
+
+### Perbandingan resource
 
 | Resource | Always Free (per Des 2026) | Kebutuhan bot |
 |---|---|---|

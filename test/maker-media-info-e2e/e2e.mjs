@@ -41,16 +41,6 @@ console.log("── 2. plugin maker: kartu per hasil ──");
     ["plugins/maker/balogo.js", "balogo"],
     ["plugins/maker/certmaker.js", "certmaker"],
     ["plugins/maker/ephoto.js", "__DYNAMIC__"],
-    ["plugins/maker/fakebankjago.js", "fakebankjago"],
-    ["plugins/maker/fakecall.js", "fakecall"],
-    ["plugins/maker/fakedana.js", "fakedana"],
-    ["plugins/maker/fakeff.js", "fakeff"],
-    ["plugins/maker/fakeml.js", "fakeml"],
-    ["plugins/maker/fakestory.js", "fakestory"],
-    ["plugins/maker/fakestory2.js", "fakestory2"],
-    ["plugins/maker/fakestory3.js", "fakestory3"],
-    ["plugins/maker/fakestory4.js", "fakestory4"],
-    ["plugins/maker/fakethreads.js", "fakethreads"],
     ["plugins/maker/gura.js", "gura"],
     ["plugins/maker/iqc.js", "iqc"],
     ["plugins/maker/lyricscard.js", "lyricscard"],
@@ -75,13 +65,13 @@ console.log("── 2. plugin maker: kartu per hasil ──");
         s.includes("mediaResultCard") && s.includes(`header: "${header}"`));
     }
   }
-  check("jumlah file maker di suite = 25 + 6 skip + 2 kyio via lib = 33", files.length === 25);
+  check("jumlah file maker di suite = 15 aktif + 1 skip + 2 kyio via lib", files.length === 15);
   // kyioimage + kyiomaker: kartu TERPUSAT di lib rara-kyio.js (sendBuffer)
   const kyio = await src("src/lib/rara-kyio.js");
   check("rara-kyio.js sendBuffer → kartu terpusat (tutup kyioimage+kyiomaker)",
     kyio.includes("mediaResultCard") && kyio.includes("probeBuffer") && kyio.includes("sendBuffer"));
-  // 6 plugin text-only/API-maintenance stub — skip disengaja & terverifikasi
-  const skips = ["captionig", "fakedev", "fakedev2", "fakedev3", "fakeff2", "fakeffduo"];
+  // plugin text-only — skip disengaja & terverifikasi
+  const skips = ["captionig"];
   for (const sk of skips) {
     const ssk = await src(`plugins/maker/${sk}.js`);
     check(`${sk} benar text-only (0 titik kirim media → skip wajar)`,

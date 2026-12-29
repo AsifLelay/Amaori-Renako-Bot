@@ -1,8 +1,10 @@
 // RARA AI - MULTI DEVICE, AIZAT, MADE IN INDONESIA
-// All Downloader — fallback chain antar versi (V1 → V2 → V3 → V4).
-// Command tiap versi TETAP TERPISAH (biar keliatan engine mana yang down),
-// tapi kalau versi itu gagal, otomatis nyoba versi berikutnya.
-// Sukses via fallback → notice singkat versi mana yang down tadi.
+// alldl-fallback.js — fallback chain antar versi (V1 → V2 → V3 → V4).
+// Aturan:
+//   - Pesan TANPA URL (pilihan format seperti ".alldl audio" / ".alldl" /
+//     ".alldl4 platforms") TIDAK dirantai ke versi lain — hanya versi itu.
+//   - Balasan menu / panduan / kartu info (bukan teks error) = SUKSES, stop chain.
+//   - Chain lanjut HANYA kalau balasan berupa teks error nyata atau tidak ada balasan.
 
 import { raraWrap } from "./rara-menu-style.js";
 
@@ -14,34 +16,56 @@ const VERSIONS = {
 };
 
 const CHAINS = {
-  v1: ["v1", "v2", "v3", "v4"],
-  v2: ["v2", "v3", "v4"],
-  v3: ["v3", "v4"],
+  v1: ["v1", "v2", "v3"],
+  v2: ["v2", "v3"],
+  v3: ["v3"],
 };
 
-const ATTEMPT_TIMEOUT = 150000; // guard biar satu versi gak nge-hang satu chain
+const ATTEMPT_TIMEOUT = 180000; // guard biar satu versi gak nge-hang satu chain
+
+const ERROR_PATTERNS = [
+  /yah gagal kak/i,
+  /yah fiturnya lagi gangguan/i,
+  /semua link gagal/i,
+  /semua engine.*gagal/i,
+  /semua engine di chain/i,
+  /gagal (mengunduh|ambil media|mendapatkan|memproses)/i,
+  /file terlalu besar/i,
+  /link-nya (tidak|gak) valid/i,
+  /❌/,
+  /^gagal\b/i,
+  /^yah gagal\b/i,
+];
+
+export function isErrorText(text) {
+  if (!text) return false;
+  const t = String(text).trim();
+  if (!t) return false;
+  return ERROR_PATTERNS.some((re) => re.test(t));
+}
 
 function firstLine(t) {
   if (!t) return "gagal";
   const lines = String(t)
     .split("\n")
-    .map((s) => s.replace(/[「✦」|│•]/g, "").trim())
+    .map((s) => s.replace(/[^\w\s.,:;!?()\-/]/g, "").trim())
     .filter((s) => s.length > 4);
   if (!lines.length) return "gagal";
-  // utamakan baris yang ada kata kunci alasan gagalnya
   const reason =
-    lines.find((s) => /(gagal|error|down|timeout|tidak|server|api|gak|diproses|unduh|didukung|dikenal|private|unavailable|403|404|500)/i.test(s)) ||
-    lines[0];
+    lines.find((s) =>
+      /(gagal|error|down|timeout|tidak|server|api|gak|diproses|unduh|didukung|dikenal|private|unavailable|403|404|500)/i.test(s)
+    ) || lines[0];
   return reason.slice(0, 90) || "gagal";
 }
 
 // Rekam satu attempt: media (sock.sendMessage) dikirim LIVE, teks (m.reply)
-// DITAHAN. Sukses → flush teks tertahan (urutan tetap). Gagal → buang teksnya,
-// lanjut versi berikutnya — biar error tiap versi gak numpuk jadi spam.
+// DITAHAN. m.reply mengembalikan key dummy supaya plugin bisa "menghapus"
+// pesan progress; delete key dummy = buang item held (gak ikut terkirim).
 function makeRecorder(m, sock) {
   let mediaSent = false;
   let killed = false;
   let lastText = null;
+  let seq = 0;
   const held = [];
 
   const wrappedSock = new Proxy(sock, {
@@ -50,6 +74,12 @@ function makeRecorder(m, sock) {
         return async (jid, content, opts) => {
           if (killed) return {};
           const c = content || {};
+          if (c.delete) {
+            const id = c.delete?.id;
+            const idx = held.findIndex((h) => h.key?.id === id);
+            if (idx >= 0) held.splice(idx, 1);
+            return {};
+          }
           if (c.video || c.audio || c.image || c.document || c.sticker) mediaSent = true;
           return target.sendMessage(jid, content, opts);
         };
@@ -63,10 +93,11 @@ function makeRecorder(m, sock) {
     get(target, prop) {
       if (prop === "reply") {
         return async (...a) => {
-          if (killed) return;
+          if (killed) return {};
           if (typeof a[0] === "string") lastText = a[0];
-          held.push(a);
-          return {};
+          const id = `rara-held-${++seq}`;
+          held.push({ key: { id, remoteJid: target.chat }, args: a });
+          return { key: { id, remoteJid: target.chat } };
         };
       }
       const v = target[prop];
@@ -79,15 +110,20 @@ function makeRecorder(m, sock) {
     m: wrappedM,
     mediaSent: () => mediaSent,
     lastText: () => lastText,
+    hasReply: () => held.length > 0,
     kill: () => {
       killed = true;
     },
     flush: async () => {
-      for (const a of held) {
+      const items = held.splice(0, held.length);
+      for (const it of items) {
         try {
-          await m.reply(...a);
+          await m.reply(...it.args);
         } catch {}
       }
+    },
+    drop: () => {
+      held.length = 0;
     },
   };
 }
@@ -111,7 +147,6 @@ async function runAttempt(mod, m, ctx) {
     ]);
   } catch (e) {
     err = e?.message || "error";
-    // timeout: matiin attempt lama biar gak nembus kirim media dobel belakangan
     if (err === "attempt timeout" && !rec.mediaSent()) rec.kill();
   } finally {
     clearTimeout(timer);
@@ -120,7 +155,9 @@ async function runAttempt(mod, m, ctx) {
 }
 
 export async function runAllDlFallback(selfKey, m, ctx = {}) {
-  const chain = CHAINS[selfKey] || [selfKey];
+  const rawText = String(m.text || m.body || "");
+  const hasUrl = /https?:\/\/\S+/i.test(rawText);
+  const chain = hasUrl ? CHAINS[selfKey] || [selfKey] : [selfKey];
   const fails = [];
 
   for (const key of chain) {
@@ -135,7 +172,7 @@ export async function runAllDlFallback(selfKey, m, ctx = {}) {
             raraWrap(
               "All Downloader",
               `Engine ${VERSIONS[selfKey].label} lagi down:\n` +
-                fails.map((f) => `• ${f}`).join("\n") +
+                fails.map((f) => `- ${f}`).join("\n") +
                 `\n\nSukses via ${VERSIONS[key].label}.`
             )
           );
@@ -144,18 +181,41 @@ export async function runAllDlFallback(selfKey, m, ctx = {}) {
       return true;
     }
 
-    fails.push(`${VERSIONS[key].label} — ${firstLine(rec.lastText() || err)}`);
+    const text = rec.lastText();
+    // Balasan menu / panduan / kartu info = interaktif sukses → flush & stop
+    if (text && !isErrorText(text)) {
+      await rec.flush();
+      return true;
+    }
+
+    // Tanpa URL: jangan lanjut ke versi lain; teruskan balasan apa adanya
+    if (!hasUrl) {
+      if (rec.hasReply()) await rec.flush();
+      else if (!text) {
+        try {
+          await m.reply(
+            raraWrap("All Downloader", fails.length ? fails.join("\n") : "Format tidak dikenali.")
+          );
+        } catch {}
+      }
+      return !!text;
+    }
+
+    rec.drop();
+    fails.push(`${VERSIONS[key].label} — ${firstLine(text || err)}`);
   }
 
-  try {
-    await m.reply(
-      raraWrap(
-        "All Downloader",
-        "Semua engine downloader gagal memproses link ini:\n\n" +
-          fails.map((f) => `• ${f}`).join("\n") +
-          "\n\nTiap versi punya engine berbeda — kalau semua gagal, biasanya link-nya privat/sudah dihapus. Coba lagi beberapa saat."
-      )
-    );
-  } catch {}
+  if (fails.length) {
+    try {
+      await m.reply(
+        raraWrap(
+          "All Downloader",
+          "Semua engine downloader gagal memproses link ini:\n\n" +
+            fails.map((f) => `- ${f}`).join("\n") +
+            "\n\nTiap versi punya engine berbeda — kalau semua gagal, biasanya link-nya privat/sudah dihapus. Coba lagi beberapa saat."
+        )
+      );
+    } catch {}
+  }
   return false;
 }

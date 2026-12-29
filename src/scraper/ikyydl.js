@@ -15,7 +15,8 @@ export async function ikyyAio(url) {
   try {
     const res = await axios.get(`${IKYY_BASE}/download/all-in-one`, {
       params: { url },
-      timeout: 60000,
+      timeout: 35000,
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0 Safari/537.36" },
     });
 
     const data = res.data;
@@ -29,6 +30,14 @@ export async function ikyyAio(url) {
       quality: m.quality || m.label || m.ext || "unknown",
       ext: m.extension || m.ext || "mp4",
       type: m.type || (m.ext === "mp3" ? "audio" : "video"),
+      // field ekstra buat milih format yang aman (YouTube: bedain video+audio vs video-only)
+      mimeType: m.mimeType || m.mime || "",
+      itag: m.itag ?? null,
+      hasAudio: m.audioQuality ? true : undefined,
+      isAudioOnly: m.type === "audio" || m.is_audio === true,
+      contentLength: Number(m.contentLength || m.data_size || 0) || null,
+      width: m.width || null,
+      height: m.height || null,
     }));
 
     return {
@@ -58,7 +67,8 @@ export async function ikyyDl(endpoint, url, options = {}) {
     const params = { [urlParam]: url, ...extraParams };
     const res = await axios.get(`${IKYY_BASE}/download/${endpoint}`, {
       params,
-      timeout: 60000,
+      timeout: 35000,
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0 Safari/537.36" },
     });
 
     const data = res.data;

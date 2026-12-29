@@ -37,6 +37,7 @@ import { haidarAio } from "../../src/lib/rara-haidar.js";
 import { pixivDownload, pixivUgoiraToMp4 } from "../../src/scraper/pixiv.js";
 import { bandcampDownload } from "../../src/scraper/bandcamp.js";
 import { moriScrape, moriResolve } from "../../src/scraper/mori-bridge.js";
+import { resolveDl, chooseMedia, fetchMediaBuffer } from "../../src/scraper/dl-engine.js";
 import { raraWrap, raraGuide, toSC } from "../../src/lib/rara-menu-style.js";
 import { mediaResultCard, probeBuffer, probeMedia } from "../../src/lib/rara-media-result.js";
 // kartu info media (batch download) — helper ringkas, best-effort tak pernah ganggu kirim
@@ -407,6 +408,22 @@ const ENGINES = {
   },
 };
 
+function pickWanted(medias, text) {
+  const clean = String(text || "").replace(/https?:\/\/\S+/gi, " ");
+  const has = (re) => re.test(clean);
+  if (has(/\b(audio|mp3|musik|music|lagu)\b/i)) {
+    const a = medias.find((m) => m.type === "audio");
+    if (a) return a;
+    const v = medias.find((m) => m.type === "video" && (m.hasAudio || m.needsMerge || m.hasAudio !== false)) || medias.find((m) => m.type === "video");
+    if (v) return { ...v, type: "audio", toAudio: true };
+  }
+  if (has(/\b(image|img|foto|gambar|photo)\b/i)) {
+    const img = medias.find((m) => m.type === "image");
+    if (img) return img;
+  }
+  return pickBest(medias);
+}
+
 function pickBest(medias) {
   const vids = (medias || []).filter((m) => m.type === "video");
   if (vids.length) {
@@ -424,24 +441,24 @@ function pickBest(medias) {
 
 // ── Platform → engine chain (Mori: multi-engine fallback) ──
 const CHAINS = {
-  pixiv:      ["pixivDirect", "moriPixivAjax", "haidar"],
-  bandcamp:   ["bandcampDirect", "moriBandcampDirect", "moriBandcampDownloader", "haidar", "ikyy", "omnify", "valore"],
-  bilibili:   ["moriBilibiliDirect", "haidar", "ikyy"],
-  tiktok:     ["tiktokYuu", "moriTikDownloader", "moriTikTokIO", "moriSnapTik", "moriSSSTik", "haidar", "ikyy", "moriSaveTik"],
-  douyin:     ["douyinDirect", "moriDouyinDirect", "snaptikDy", "haidar"],
-  instagram:  ["igNovav1", "moriInDown", "moriSnapSaveIG", "moriIGDirect", "haidar", "ikyy", "moriSnapInsta"],
-  facebook:   ["moriSnapSave", "haidar", "ikyy", "omnify", "moriFDown"],
-  twitter:    ["x2twitter", "moriSaveTWT", "moriTVD", "moriTwitterDirect", "moriTweeload", "haidar", "ikyy"],
-  threads:    ["moriThreadster", "haidar", "ikyy", "omnify"],
-  spotify:    ["moriSpotisaver", "moriSoundLoaders", "moriSpotiDown", "moriSpotMate", "haidar", "ikyy"],
-  applemusic: ["moriAplMate", "haidar", "ikyy"],
-  soundcloud: ["soundcloudDl", "moriKlickAud", "haidar", "ikyy"],
-  pinterest:  ["pinDl", "moriPinterestDirect", "moriPinDown", "haidar"],
-  rednote:    ["rednoteDirect", "moriRedNoteDirect", "haidar"],
-  reddit:     ["moriRapidSave", "haidar", "ikyy"],
-  terabox:    ["moriSechno", "haidar"],
-  youtube:    ["haidar", "ikyy", "moriYTmp3GG", "moriYTmp3", "omnify"],
-  generic:    ["haidar", "ikyy", "omnify", "valore"],
+  pixiv:      ["pixivDirect", "moriPixivAjax"],
+  bandcamp:   ["bandcampDirect", "moriBandcampDownloader"],
+  bilibili:   ["moriBilibiliDirect"],
+  tiktok:     ["moriSnapTik", "moriSSSTik"],
+  douyin:     ["douyinDirect", "moriDouyinDirect", "snaptikDy"],
+  instagram:  ["moriIGDirect", "moriSnapSaveIG", "moriInDown", "igNovav1"],
+  facebook:   ["moriSnapSave"],
+  twitter:    [],
+  threads:    ["moriThreadster"],
+  spotify:    ["moriSpotisaver", "moriSoundLoaders", "moriSpotMate"],
+  applemusic: ["moriAplMate"],
+  soundcloud: ["soundcloudDl"],
+  pinterest:  ["moriPinterestDirect", "moriPinDown"],
+  rednote:    ["rednoteDirect", "moriRedNoteDirect"],
+  reddit:     ["moriRapidSave"],
+  terabox:    ["moriSechno"],
+  youtube:    [],
+  generic:    [],
 };
 
 // ═══════════════════════════════════════════════
@@ -478,6 +495,8 @@ async function sendMedia(sock, m, { buffer, type, title, caption }) {
     if (card) await m.reply(card);
   } else if (type === "image") {
     await sock.sendMessage(m.chat, { image: buffer, caption: card || caption || undefined }, { quoted: m });
+  } else if (buffer.length > 16 * 1024 * 1024) {
+    await sock.sendMessage(m.chat, { document: buffer, mimetype: "video/mp4", fileName: `${safeName(title)}.mp4`, caption: card || caption || undefined }, { quoted: m });
   } else {
     await sock.sendMessage(m.chat, { video: buffer, caption: card || caption || undefined, mimetype: "video/mp4" }, { quoted: m });
   }
@@ -595,11 +614,58 @@ async function handleBandcamp(sock, m, platform, r, progressLabel) {
 }
 
 // ── Resolve satu URL lewat engine chain ──
+const SPECIAL_FIRST = {
+  pixiv: ["pixivDirect", "moriPixivAjax"],
+  bandcamp: ["bandcampDirect", "moriBandcampDownloader"],
+  rednote: ["rednoteDirect", "moriRedNoteDirect"],
+  terabox: ["moriSechno"],
+};
+
 async function resolveUrl(url, platformKey) {
-  const chain = CHAINS[platformKey] || CHAINS.generic;
   const errors = [];
+
+  // Engine khusus (pixiv/bandcamp/rednote/terabox) dulu
+  for (const key of SPECIAL_FIRST[platformKey] || []) {
+    const engine = ENGINES[key];
+    if (!engine) continue;
+    try {
+      const r = await engine.fn(url);
+      if (!r || (!r.medias?.length && !["ugoira", "pixivimages", "album"].includes(r.kind))) {
+        throw new Error("hasil kosong");
+      }
+      return { result: r, engine: engine.name };
+    } catch (e) {
+      errors.push(`${engine.name}: ${String(e.message || e).slice(0, 60)}`);
+    }
+  }
+
+  // Resolver terpadu (IkyyXD / NixDL / TikWM / fxtwitter / Mori / SoundCloud / ffmpeg)
+  try {
+    const r = await resolveDl(url);
+    const medias = (r.medias || []).map((m) => ({ ...m }));
+    if (medias.length) {
+      const hasVideo = medias.some((m) => m.type === "video");
+      const kind = hasVideo ? "video" : medias[0].type || "video";
+      return {
+        result: {
+          kind,
+          title: r.title,
+          author: r.author,
+          thumb: r.thumbnail,
+          medias,
+        },
+        engine: r.source || "DL Engine",
+      };
+    }
+  } catch (e) {
+    errors.push(`DL Engine: ${String(e.message || e).slice(0, 100)}`);
+  }
+
+  // Fallback chain Mori (khusus platform yang resolvernya beda)
+  const chain = CHAINS[platformKey] || [];
   for (const key of chain) {
     const engine = ENGINES[key];
+    if (!engine) continue;
     try {
       const r = await engine.fn(url);
       if (!r || (!r.medias?.length && !["ugoira", "pixivimages", "album", "spotifyplaylist"].includes(r.kind))) {
@@ -712,8 +778,17 @@ async function handlerCore(m, { sock }) {
         continue;
       }
 
-      const best = pickBest(r.medias);
-      const buffer = await downloadBuffer(best.url, /pximg\.net/.test(best.url) ? { Referer: "https://www.pixiv.net/" } : {});
+      const best = pickWanted(r.medias, m.text || "");
+      let buffer = null;
+      let mediaType = best.type || "video";
+      try {
+        const fetched = await fetchMediaBuffer(best, { maxBytes: MAX_SIZE });
+        buffer = fetched.buffer;
+        if (fetched.type) mediaType = fetched.type;
+      } catch (fetchErr) {
+        // fallback unduhan langsung (sumber non-HLS / non-merge)
+        buffer = await downloadBuffer(best.url, /pximg\.net/.test(best.url) ? { Referer: "https://www.pixiv.net/" } : {});
+      }
       if (!buffer?.length) throw new Error("file kosong");
 
       const cap = mediaCaption({
@@ -721,11 +796,11 @@ async function handlerCore(m, { sock }) {
         platformName: platform.name,
         title: r.title || "Download",
         author: r.author || null,
-        format: best.type === "audio" ? "🎶 MP3" : best.type === "image" ? "🖼️ Image" : `🎬 ${best.quality || "Video"}`,
+        format: mediaType === "audio" ? "🎶 MP3" : mediaType === "image" ? "🖼️ Image" : `🎬 ${best.quality || "Video"}`,
         method: engine,
       });
       if (progressLabel) await m.reply(progressLabel);
-      await sendMedia(sock, m, { buffer, type: best.type, title: best.title || r.title, caption: cap });
+      await sendMedia(sock, m, { buffer, type: mediaType, title: best.title || r.title, caption: cap });
       okCount++;
     } catch (e) {
       failLogs.push(`[${i + 1}] ${String(e.message || e).slice(0, 140)}`);

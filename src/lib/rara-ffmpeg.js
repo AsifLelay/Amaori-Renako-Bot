@@ -1,8 +1,13 @@
 // RARA AI - MULTI DEVICE, AIZAT, MADE IN INDONESIA
 import { cpus } from 'os'
-import { exec } from 'child_process'
+import { exec, execFile } from 'child_process'
 import fs from 'fs'
+import fsp from 'fs/promises'
+import os from 'os'
 import path from 'path'
+import crypto from 'crypto'
+import { createRequire } from 'node:module'
+import { promisify } from 'node:util'
 import { logger } from './rara-logger.js'
 const CONCURRENCY = Math.max(2, cpus().length)
 const TIMEOUT = 60_000
@@ -237,4 +242,143 @@ async function toWhatsAppVideo(inputBuffer, opts = {}) {
     }
 }
 
-export { queueFFmpeg, getQueueStats, toVoiceNote, toWhatsAppVideo, CONCURRENCY }
+// ── Helper ffmpeg lintas-platform buat downloader (dl-engine) ──────────────
+// Binary diambil dari dependency @ffmpeg-installer/ffmpeg (win32-x64 / linux-x64),
+// fallback ke ffmpeg di PATH.
+const runExecFile = promisify(execFile)
+const requireCjs = createRequire(import.meta.url)
+
+let _ffmpegPath
+function getFfmpegPath() {
+  if (_ffmpegPath !== undefined) return _ffmpegPath
+  try {
+    const inst = requireCjs("@ffmpeg-installer/ffmpeg")
+    if (inst?.path && fs.existsSync(inst.path)) {
+      _ffmpegPath = inst.path
+      return _ffmpegPath
+    }
+  } catch {}
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../..")
+  const candidates = [
+    path.join(root, "node_modules/@ffmpeg-installer/win32-x64/ffmpeg.exe"),
+    path.join(root, "node_modules/@ffmpeg-installer/linux-x64/ffmpeg"),
+    path.join(root, "node_modules/@ffmpeg-installer/ffmpeg/bin/ffmpeg"),
+    "ffmpeg",
+  ]
+  _ffmpegPath = candidates.find((p) => p === "ffmpeg" || fs.existsSync(p)) || "ffmpeg"
+  return _ffmpegPath
+}
+
+async function isFfmpegReady() {
+  try {
+    await runExecFile(getFfmpegPath(), ["-version"], { timeout: 5000 })
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function ff(args, timeout = 120000) {
+  return runExecFile(getFfmpegPath(), args, { timeout, maxBuffer: 32 * 1024 * 1024 })
+}
+
+async function cleanupFiles(...files) {
+  for (const f of files) {
+    try { await fsp.unlink(f); } catch {}
+  }
+}
+
+/**
+ * Konversi input (Buffer atau URL remote) menjadi buffer MP3.
+ * @param {Buffer|string} input
+ * @param {{ bitrate?: string, isUrl?: boolean }} opts
+ */
+async function toMp3Buffer(input, { bitrate = "192k", isUrl = false } = {}) {
+  const id = crypto.randomBytes(6).toString("hex");
+  const out = path.join(os.tmpdir(), `rara_mp3_${id}.mp3`);
+  let inFile = null;
+  try {
+    if (Buffer.isBuffer(input)) {
+      inFile = path.join(os.tmpdir(), `rara_mp3_${id}.bin`);
+      await fsp.writeFile(inFile, input);
+    }
+    const src = isUrl ? String(input) : inFile;
+    const args = [
+      "-y",
+      "-hide_banner",
+      "-loglevel", "error",
+      ...(isUrl ? ["-user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0 Safari/537.36"] : []),
+      "-i", src,
+      "-vn",
+      "-c:a", "libmp3lame",
+      "-b:a", bitrate,
+      out,
+    ];
+    await ff(args, 180000);
+    const buf = await fsp.readFile(out);
+    if (!buf.length) throw new Error("Hasil konversi MP3 kosong");
+    return buf;
+  } finally {
+    await cleanupFiles(out, ...(inFile ? [inFile] : []));
+  }
+}
+
+/**
+ * Merge video-only + audio-only jadi satu MP4 (copy codec, cepat).
+ */
+async function mergeVideoAudio(videoBuf, audioBuf, { videoExt = "mp4", audioExt = "m4a" } = {}) {
+  const id = crypto.randomBytes(6).toString("hex");
+  const vFile = path.join(os.tmpdir(), `rara_v_${id}.${videoExt}`);
+  const aFile = path.join(os.tmpdir(), `rara_a_${id}.${audioExt}`);
+  const out = path.join(os.tmpdir(), `rara_m_${id}.mp4`);
+  try {
+    await fsp.writeFile(vFile, videoBuf);
+    await fsp.writeFile(aFile, audioBuf);
+    try {
+      await ff([
+        "-y", "-hide_banner", "-loglevel", "error",
+        "-i", vFile, "-i", aFile,
+        "-map", "0:v:0", "-map", "1:a:0",
+        "-c", "copy", "-movflags", "+faststart",
+        out,
+      ], 120000);
+    } catch {
+      // fallback re-encode audio AAC kalau copy gagal
+      await ff([
+        "-y", "-hide_banner", "-loglevel", "error",
+        "-i", vFile, "-i", aFile,
+        "-map", "0:v:0", "-map", "1:a:0",
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "128k",
+        "-movflags", "+faststart",
+        out,
+      ], 180000);
+    }
+    const buf = await fsp.readFile(out);
+    if (!buf.length) throw new Error("Hasil merge kosong");
+    return buf;
+  } finally {
+    await cleanupFiles(vFile, aFile, out);
+  }
+}
+
+export {
+    queueFFmpeg,
+    getQueueStats,
+    toVoiceNote,
+    toWhatsAppVideo,
+    CONCURRENCY,
+}
+
+export default {
+    queueFFmpeg,
+    getQueueStats,
+    toVoiceNote,
+    toWhatsAppVideo,
+    CONCURRENCY,
+    getFfmpegPath,
+    isFfmpegReady,
+    toMp3Buffer,
+    mergeVideoAudio,
+}
+
+export { getFfmpegPath, isFfmpegReady, toMp3Buffer, mergeVideoAudio }

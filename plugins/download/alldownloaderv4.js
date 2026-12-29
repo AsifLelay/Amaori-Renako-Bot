@@ -5,6 +5,7 @@
 // V1/V2/V3 gak disentuh sama sekali.
 
 import axios from "axios";
+import { resolveDl, chooseMedia, fetchMediaBuffer } from "../../src/scraper/dl-engine.js";
 import { raraWrap, raraGuide, toSC } from "../../src/lib/rara-menu-style.js";
 import { mediaResultCard, probeBuffer, probeMedia } from "../../src/lib/rara-media-result.js";
 // kartu info media (batch download) — helper ringkas, best-effort tak pernah ganggu kirim
@@ -169,6 +170,8 @@ async function sendMedia(sock, m, { buffer, type, filename, title, caption }) {
     if (card) await m.reply(card);
   } else if (type === "image") {
     await sock.sendMessage(m.chat, { image: buffer, caption: card || caption || undefined }, { quoted: m });
+  } else if (buffer.length > 16 * 1024 * 1024) {
+    await sock.sendMessage(m.chat, { document: buffer, mimetype: "video/mp4", fileName: filename || `${safeName(title, "mp4")}`, caption: card || caption || undefined }, { quoted: m });
   } else {
     await sock.sendMessage(m.chat, { video: buffer, caption: card || caption || undefined, mimetype: "video/mp4" }, { quoted: m });
   }
@@ -212,49 +215,38 @@ async function handler(m, { sock, args }) {
     const progress = urls.length > 1 ? `[${i + 1}/${urls.length}] ` : "";
 
     try {
-      const platform = detectPlatform(url);
-      if (!platform) {
-        throw new Error("platform link ini gak dikenal NixDL — ketik .alldl4 platforms buat lihat daftar");
-      }
+      const platform = detectPlatform(url) || { id: "generic", name: "Media", icon: "📦" };
 
-      // resolve
-      const r = await nixdlResolve(platform.id, url);
-      const format = pickFormat(r.formats);
-      if (!format) throw new Error("gak ada format media yang bisa diunduh");
-      const type = mediaType(format);
+      // resolve via engine terpadu (IkyyXD / NixDL / TikWM / fxtwitter / Mori / SoundCloud / yt-dlp)
+      const resolved = await resolveDl(url);
+      const hasVideo = resolved.medias.some((x) => x.type === "video");
+      const hasAudio = resolved.medias.some((x) => x.type === "audio");
+      const hasImage = resolved.medias.some((x) => x.type === "image");
+      const cleanText = String(m.text || "").replace(/https?:\/\/\S+/gi, " ");
+      const wantType = /\b(audio|mp3|musik|music|lagu)\b/i.test(cleanText)
+        ? "audio"
+        : /\b(image|img|foto|gambar|photo)\b/i.test(cleanText)
+          ? "image"
+          : hasVideo ? "video" : hasAudio ? "audio" : hasImage ? "image" : "video";
+      const picked = chooseMedia(resolved, { type: wantType, quality: 1080, maxBytes: 90 * 1024 * 1024 });
+      if (!picked) throw new Error("gak ada format media yang bisa diunduh");
+      const fetched = await fetchMediaBuffer(picked, { maxBytes: 95 * 1024 * 1024 });
+      const buffer = fetched.buffer;
+      if (!buffer?.length || buffer.length < 1024) throw new Error("file yang diunduh gak valid");
+      const type = fetched.type === "image" ? "image" : fetched.type === "audio" ? "audio" : "video";
       const ext = type === "audio" ? "mp3" : type === "image" ? "jpg" : "mp4";
-      const filename = safeName(r.title, ext);
-
-      // cek ukuran dulu (head via proxy biar gak ngunduh file raksasa buat batas WA)
-      let sizeBytes = 0;
-      try {
-        const head = await axios.get(`${NIXDL_BASE}/api/file`, {
-          params: { url: format.url, filename },
-          method: "head",
-          timeout: 30000,
-          validateStatus: () => true,
-        });
-        sizeBytes = Number(head.headers?.["content-length"]) || 0;
-      } catch {}
-
-      if (sizeBytes > 90 * 1024 * 1024) {
-        throw new Error(`file kegedean buat dikirim via WA (${(sizeBytes / 1048576).toFixed(0)}MB)`);
-      }
-
-      // unduh via proxy
-      const buffer = await nixdlFetchFile(format.url, filename, format.type || type);
-      if (buffer.length < 1024) throw new Error("file yang diunduh gak valid");
+      const filename = safeName(resolved.title, ext);
 
       const cap = mediaCaption({
         platformIcon: platform.icon,
         platformName: platform.name,
-        title: r.title,
-        author: r.author || "",
-        format: `${(format.quality || format.label || "Media").toString().slice(0, 30)}`,
-        method: "NixDL v4",
+        title: resolved.title,
+        author: resolved.author || "",
+        format: `${(picked.quality || "Media").toString().slice(0, 30)}`,
+        method: resolved.source || "v4",
       });
 
-      await sendMedia(sock, m, { buffer, type, filename, title: r.title, caption: cap });
+      await sendMedia(sock, m, { buffer, type, filename, title: resolved.title, caption: cap });
       ok++;
     } catch (e) {
       fail++;

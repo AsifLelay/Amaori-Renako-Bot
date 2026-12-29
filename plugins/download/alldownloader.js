@@ -24,11 +24,7 @@
 
 import { runAllDlFallback } from "../../src/lib/alldl-fallback.js";
 import axios from "axios";
-import { omnifyResolve, omnifyHealth } from "../../src/scraper/omnify-aio.js";
-import { valoreResolve, valoreHealth } from "../../src/scraper/valore-dl.js";
-import { ikyyAio } from "../../src/scraper/ikyydl.js";
-import { aiodl } from "../../src/scraper/aio.js";
-import { haidarAio } from "../../src/lib/rara-haidar.js";
+import { resolveDl, fetchMediaBuffer } from "../../src/scraper/dl-engine.js";
 import { mediaPreviewCard } from "../../src/lib/rara-media-card.js";
 import { tiktokCaption } from "../../src/lib/rara-tiktok-format.js";
 import { offerConvert } from "../../src/lib/rara-convert.js";
@@ -188,64 +184,87 @@ function buildOmnifyOptions(data) {
   return options;
 }
 
-// === Builder daftar opsi dari rantai internal (ikyy/aiodl/haidar) ===
-function normalizeMedias(medias) {
-  const out = [];
-  for (const item of medias || []) {
-    if (!item?.url) continue;
-    out.push({
-      type: item.type || "video",
-      label: `${item.type === "audio" ? "Audio MP3" : "Video"}${item.quality ? ` ${item.quality}` : ""}`,
-      url: item.url,
-      ext: (item.ext || (item.type === "audio" ? "mp3" : "mp4")).toLowerCase(),
-      urls: item.type === "image" && item.thumb ? [item.thumb] : undefined,
-    });
-  }
-  return out;
+// === Builder daftar opsi dari resolver terpadu (dl-engine) ===
+function fmtBytes(n) {
+  const v = Number(n) || 0;
+  if (!v) return "";
+  if (v >= 1048576) return `${(v / 1048576).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(v / 1024))} KB`;
 }
 
 async function internalResolve(url) {
-  // Rantai fallback internal — platform yang mati di Omnify (TikTok/X/Pinterest/dll)
-  let meta = { title: "", thumbnail: "" };
-
-  try {
-    const r = await ikyyAio(url);
-    const opts = normalizeMedias(r?.medias);
-    if (opts.length) {
-      return { source: "IkyyXD", options: opts, meta: { ...meta, title: r?.title || "", thumbnail: r?.thumbnail || "" } };
-    }
-  } catch {}
-
-  try {
-    const r = await aiodl(url);
-    const opts = normalizeMedias(r?.media);
-    if (opts.length) {
-      return {
-        source: "AIO Scraper",
-        options: opts,
-        meta: {
-          title: r?.title || "",
-          thumbnail: r?.thumbnail || "",
-          author: r?.author || null,
-          authorHandle: r?.authorHandle || null,
-          duration: r?.duration || null,
-          views: r?.views || null,
-          likes: r?.likes || null,
-          description: r?.description || null,
-        },
-      };
-    }
-  } catch {}
-
-  try {
-    const r = await haidarAio(url);
-    const opts = normalizeMedias(r?.medias);
-    if (opts.length) {
-      return { source: "Haidar", options: opts, meta: { ...meta, title: r?.title || "" } };
-    }
-  } catch {}
-
-  return null;
+  const r = await resolveDl(url);
+  const qnum = (m) => {
+    const mm = String(m.quality || "").match(/(\d{3,4})p/i);
+    return mm ? parseInt(mm[1], 10) : 0;
+  };
+  const options = [];
+  const videos = r.medias.filter((m) => m.type === "video").sort((a, b) => qnum(b) - qnum(a));
+  const audios = r.medias.filter((m) => m.type === "audio");
+  const images = r.medias.filter((m) => m.type === "image");
+  const seen = new Set();
+  for (const m of videos) {
+    const key = `v|${m.quality}|${m.url}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    options.push({
+      type: "video",
+      label: `Video ${m.quality || "HD"}${m.estSize ? ` — ${fmtBytes(m.estSize)}` : ""}`,
+      url: m.url,
+      ext: "mp4",
+      media: m,
+    });
+  }
+  for (const m of audios) {
+    const key = `a|${m.quality}|${m.url}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const qLabel = m.quality && !/^audio(\s+mp3)?$/i.test(String(m.quality).trim()) ? `Audio ${m.quality}` : "Audio MP3";
+    options.push({
+      type: "audio",
+      label: `${qLabel}${m.estSize ? ` — ${fmtBytes(m.estSize)}` : ""}`,
+      url: m.url,
+      ext: "mp3",
+      media: m,
+    });
+  }
+  if (!audios.length && videos.length) {
+    const v0 = videos.find((v) => v.hasAudio || v.needsMerge) || videos[0];
+    options.push({
+      type: "audio",
+      label: "Audio MP3 (dari video)",
+      url: v0.url,
+      ext: "mp3",
+      media: { ...v0, type: "audio", toAudio: true },
+    });
+  }
+  if (images.length > 1) {
+    options.push({
+      type: "image",
+      label: `Semua Foto (${images.length} gambar)`,
+      urls: images.map((m) => m.url),
+      ext: "jpg",
+    });
+  } else if (images.length === 1) {
+    options.push({ type: "image", label: "Foto", url: images[0].url, urls: [images[0].url], ext: "jpg", media: images[0] });
+  }
+  if (!options.length) return null;
+  return {
+    source: r.source || "AIO",
+    platform: r.platform || "generic",
+    options,
+    meta: {
+      title: r.title || "",
+      thumbnail: r.thumbnail || "",
+      cover: r.thumbnail || "",
+      author: r.author || null,
+      authorHandle: r.authorHandle || null,
+      duration: r.duration || null,
+      views: r.views || null,
+      likes: r.likes || null,
+      description: r.description || null,
+    },
+  };
 }
 
 // === Download buffer ===
@@ -316,15 +335,29 @@ async function sendMedia(sock, m, session, opt, meta) {
       } catch {}
     }
   } else {
-    await sock.sendMessage(
-      m.chat,
-      {
-        video: opt.buffer,
-        caption: (card || caption),
-        contextInfo: ctxInfo,
-      },
-      { quoted: m }
-    );
+    if (opt.buffer.length > 16 * 1024 * 1024) {
+      await sock.sendMessage(
+        m.chat,
+        {
+          document: opt.buffer,
+          mimetype: "video/mp4",
+          fileName: (String(title).replace(/[^\w\s-]/g, "").trim().slice(0, 40) || "video") + ".mp4",
+          caption: (card || caption),
+          contextInfo: ctxInfo,
+        },
+        { quoted: m }
+      );
+    } else {
+      await sock.sendMessage(
+        m.chat,
+        {
+          video: opt.buffer,
+          caption: (card || caption),
+          contextInfo: ctxInfo,
+        },
+        { quoted: m }
+      );
+    }
     await offerConvert(sock, m, {
       buffer: opt.buffer,
       type: "video",
@@ -348,19 +381,29 @@ async function runDownload(sock, m, session, opt) {
   );
 
   // Image multi-foto ditangani langsung di sendMedia (tanpa buffer awal)
-  if (opt.type !== "image") {
+  if (opt.type !== "image" || opt.media) {
     try {
-      opt.buffer = await downloadBuffer(opt.url, opt.type === "audio" ? 50 : 100);
+      if (opt.media) {
+        const fetched = await fetchMediaBuffer(opt.media, { maxBytes: 95 * 1024 * 1024 });
+        opt.buffer = fetched.buffer;
+        if (fetched.type && fetched.type !== "image") opt.type = fetched.type;
+      } else {
+        opt.buffer = await downloadBuffer(opt.url, opt.type === "audio" ? 50 : 100);
+      }
+      if (!opt.buffer?.length) throw new Error("buffer kosong");
     } catch (err) {
       console.error("[alldownloader] download error:", err.message);
       if (progressMsg?.key) {
         try { await sock.sendMessage(m.chat, { delete: progressMsg.key }); } catch {}
       }
       adlSessions.delete(m.sender);
+      const tooBig = /maxContentLength|too large|ukuran|exceed/i.test(String(err.message || ""));
       return m.reply(
         raraError(
           "AllDownloader",
-          `File terlalu besar untuk dikirim langsung. Download manual di:\n${opt.url}`
+          tooBig
+            ? `File terlalu besar untuk dikirim langsung. Download manual di:\n${opt.url}`
+            : "Gagal mengunduh file dari server. Coba lagi beberapa saat ya."
         )
       );
     }
@@ -394,14 +437,24 @@ async function handlerCore(m, { sock }) {
   if (firstArg === "health" || firstArg === "status") {
     try {
       await m.react("🕒");
-      const [omnify, valore] = await Promise.allSettled([omnifyHealth(), valoreHealth()]);
-      const omni = omnify.status === "fulfilled" ? `${omnify.value?.status || "ok"}` : "❌ mati";
-      const val = valore.status === "fulfilled" ? `${valore.value?.status || valore.value?.success || "ok"}` : "❌ mati";
+      const ping = async (u) => {
+        try {
+          const r = await axios.get(u, { timeout: 8000, validateStatus: () => true });
+          return r.status < 500 ? `ok (${r.status})` : `error (${r.status})`;
+        } catch {
+          return "❌ tidak terjangkau";
+        }
+      };
+      const [ikyy, nix] = await Promise.all([
+        ping("https://api.ikyyxd.my.id/"),
+        ping("https://nixdl-5-1.vercel.app/"),
+      ]);
       await m.react("🐣");
       return m.reply(
         bracketBox("🌐", toSC("All Downloader Server"), [
-          `${toSC("Omnify AIO")}: ${omni}`,
-          `${toSC("Valore DL")}: ${val}`,
+          `${toSC("IkyyXD AIO")}: ${ikyy}`,
+          `${toSC("NixDL")}: ${nix}`,
+          `${toSC("TikWM / Mori / fxtwitter")}: aktif`,
         ])
       );
     } catch (err) {
@@ -480,91 +533,18 @@ async function handlerCore(m, { sock }) {
   await m.react("🕒");
   await m.react("🔍");
 
-  // Platform yang extractornya MATI di Omnify (live test 2026-09-06) —
-  // skip langsung ke Valore DL biar gak nunggu Omnify timeout/error
-  const OMNIFY_DEAD = ["tiktok", "pinterest", "x", "twitter"];
-  const urlLower = url.toLowerCase();
-  const omnifySkip = OMNIFY_DEAD.some((p) => urlLower.includes(p));
-
-  // TRY 1: Omnify AIO (resolver utama)
+  // Resolve via engine terpadu (IkyyXD / NixDL / TikWM / fxtwitter / Mori / SoundCloud)
   let session = null;
-  if (!omnifySkip) {
   try {
-    const res = await omnifyResolve(url);
-    const data = res?.data || {};
-    const options = buildOmnifyOptions(data);
-    if (options.length) {
-      const style = platformStyle(data.platform || res?.platform);
-      session = {
-        url,
-        platform: data.platform || res?.platform || "generic",
-        source: "Omnify AIO",
-        title: data.title || data.music?.title || "",
-        options,
-        meta: {
-          title: data.title || data.music?.title || "",
-          cover: data.cover || "",
-          thumbnail: data.cover || "",
-          author: data.author?.nickname || data.music?.author || null,
-          authorHandle: (data.author?.uniqueId || "").replace(/^@/, "") || null,
-          duration: data.stats?.durationFormatted || data.duration || null,
-          views: data.stats?.playCount || null,
-          likes: data.stats?.likeCount || null,
-          description: data.description || null,
-        },
-        startedAt: Date.now(),
-      };
-      void style;
-    }
-  } catch (err) {
-    console.error("[alldownloader] Omnify failed:", err.message);
-  }
-  }
-
-  // TRY 2: Valore DL (TikTok multi-kualitas hidup di sini; ditambah 2026-09-06)
-  if (!session) {
-    try {
-      const res = await valoreResolve(url);
-      const options = res.medias.map((media) => ({
-        type: media.type === "audio" ? "audio" : media.type === "image" ? "image" : "video",
-        label: `${media.quality}${media.size ? ` — ${(
-          media.size / 1048576 >= 1
-            ? (media.size / 1048576).toFixed(1) + " MB"
-            : Math.max(1, Math.round(media.size / 1024)) + " KB"
-        )}` : ""}`,
-        url: media.url,
-        ext: media.format === "mp3" || media.type === "audio" ? "mp3" : (media.format || "mp4").toLowerCase(),
-      }));
-      if (options.length) {
-        session = {
-          url,
-          platform: res.platform || "generic",
-          source: "Valore DL",
-          title: res.title || "",
-          options,
-          meta: {
-            title: res.title || "",
-            cover: res.thumbnail || "",
-            thumbnail: res.thumbnail || "",
-            author: res.creator || null,
-            duration: res.duration || null,
-          },
-          startedAt: Date.now(),
-        };
-      }
-    } catch (err) {
-      console.error("[alldownloader] Valore failed:", err.message);
-    }
-  }
-
-  // TRY 3: Rantai internal (X/Pinterest/dll yang mati di Omnify & Valore)
-  if (!session) {
     const internal = await internalResolve(url);
     if (internal?.options?.length) {
-      let platformKey = "generic";
-      const lower = url.toLowerCase();
-      for (const key of Object.keys(PLATFORM_STYLE)) {
-        if (key !== "generic" && lower.includes(key)) { platformKey = key; break; }
+      let platformKey = internal.platform || "generic";
+      if (!PLATFORM_STYLE[platformKey]) {
+        platformKey = "generic";
+        const lower = url.toLowerCase();
+        for (const key of Object.keys(PLATFORM_STYLE)) {
+          if (key !== "generic" && lower.includes(key)) { platformKey = key; break; }
+        }
       }
       session = {
         url,
@@ -576,6 +556,8 @@ async function handlerCore(m, { sock }) {
         startedAt: Date.now(),
       };
     }
+  } catch (err) {
+    console.error("[alldownloader] resolve failed:", err.message);
   }
 
   // Gagal semua

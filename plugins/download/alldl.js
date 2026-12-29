@@ -18,10 +18,7 @@
 
 import { runAllDlFallback } from "../../src/lib/alldl-fallback.js";
 import axios from "axios";
-import { getSaveNowKey } from "../../src/lib/config/env-loader.js";
-import { aiodl } from "../../src/scraper/aio.js";
-import { ikyyAio } from "../../src/scraper/ikyydl.js";
-import { haidarAio } from "../../src/lib/rara-haidar.js";
+import { resolveDl, chooseMedia, fetchMediaBuffer } from "../../src/scraper/dl-engine.js";
 import { saluranCtx } from "../../src/lib/rara-context.js";
 import { mediaPreviewCard } from "../../src/lib/rara-media-card.js";
 import { tiktokCaption } from "../../src/lib/rara-tiktok-format.js";
@@ -231,7 +228,6 @@ async function runSessionDownload(sock, m, session, choice) {
   const format = formatForChoice(choice);
   const isAudio = isAudioChoice(choice);
   const isImage = isImageChoice(choice);
-  const apiKey = getSaveNowKey();
   // Kirim info proses
   let progressMsg = await m.reply(
     bracketBox(platform.icon, `${toSC("Downloading")} — ${toSC(platform.name)}`, [
@@ -240,142 +236,28 @@ async function runSessionDownload(sock, m, session, choice) {
     ])
   );
 
-  let result = null;
-  let usedMethod = "ikyy";
-
-  // TRY 1: IkyyXD all-in-one (primary)
-  if (!isImage) {
-    try {
-      const ikyyResult = await ikyyAio(url);
-      if (ikyyResult?.medias?.length) {
-        const videoMedia = ikyyResult.medias.find((x) => x.type === "video");
-        const audioMedia = ikyyResult.medias.find((x) => x.type === "audio");
-
-        let picked;
-        if (isAudio) picked = audioMedia || videoMedia;
-        else picked = videoMedia || audioMedia;
-
-        if (picked) {
-          result = {
-            title: ikyyResult.title || "Downloaded",
-            download_url: picked.url,
-            type: picked.type,
-            format: picked.quality || format,
-          };
-        }
-      }
-    } catch (ikyyErr) {
-      console.error("[alldl] IkyyXD failed:", ikyyErr.message);
-      usedMethod = "savenow";
+  const MAX_BYTES = 95 * 1024 * 1024;
+  let resolved = null;
+  let picked = null;
+  let fetched = null;
+  try {
+    resolved = await resolveDl(url);
+    const wantType = isImage ? "image" : isAudio ? "audio" : "video";
+    const targetQ = choice === "alldl_hd" ? 1080 : choice === "alldl_video" ? 720 : null;
+    picked = chooseMedia(resolved, { type: wantType, quality: targetQ, maxBytes: MAX_BYTES });
+    if (!picked && wantType === "image") {
+      picked = chooseMedia(resolved, { type: "video", quality: 720, maxBytes: MAX_BYTES });
     }
-  } else {
-    usedMethod = "savenow";
-  }
-
-  // TRY 2: SaveNow (untuk video & audio, fallback dari IkyyXD)
-  if (!result && apiKey && !isImage) {
-    try {
-      const req = await savenowDownload(url, format, apiKey);
-      const polled = await savenowPoll(req.progress_url, req.title, req.thumbnail_url);
-      result = {
-        title: polled.title,
-        download_url: polled.download_url,
-        thumbnail_url: polled.thumbnail_url,
-        type: isAudio ? "audio" : "video",
-        format,
-      };
-    } catch (savenowErr) {
-      console.error("[alldl] SaveNow failed:", savenowErr.message);
-      usedMethod = "aio";
-    }
-  } else {
-    usedMethod = "aio";
-  }
-
-  // TRY 3: AIO scraper (fallback terakhir atau untuk image)
-  if (!result) {
-    try {
-      const aioResult = await aiodl(url);
-      if (aioResult?.media?.length) {
-        const videoMedia = aioResult.media.find((x) => x.type === "video");
-        const audioMedia = aioResult.media.find((x) => x.type === "audio");
-        const imageMedia = aioResult.media.find((x) => x.type === "image");
-
-        let picked;
-        if (isImage) picked = imageMedia || videoMedia;
-        else if (isAudio) picked = audioMedia || videoMedia;
-        else picked = videoMedia || imageMedia || audioMedia;
-
-        if (!picked) throw new Error("No suitable media found");
-
-        result = {
-          title: aioResult.title || "Downloaded",
-          download_url: picked.url,
-          type: picked.type,
-          format: picked.quality || format,
-          aioResult: aioResult,
-        };
-      }
-    } catch (aioErr) {
-      console.error("[alldl] AIO failed:", aioErr.message);
-    }
-  }
-
-  // TRY 4: HaidarApis (fallback terakhir — api.haidarxd.my.id, 26 platform)
-  if (!result) {
-    try {
-      const haidarResult = await haidarAio(url);
-      if (haidarResult?.medias?.length) {
-        const videoMedia = haidarResult.medias.find((x) => x.type === "video");
-        const audioMedia = haidarResult.medias.find((x) => x.type === "audio");
-        const imageMedia = haidarResult.medias.find((x) => x.type === "image");
-
-        let picked;
-        if (isImage) picked = imageMedia || videoMedia;
-        else if (isAudio) picked = audioMedia || videoMedia;
-        else picked = videoMedia || audioMedia || imageMedia;
-
-        if (picked) {
-          result = {
-            title: haidarResult.title || "Downloaded",
-            download_url: picked.url,
-            type: picked.type,
-            format: picked.quality || format,
-          };
-          usedMethod = "haidar";
-        }
-      }
-    } catch (haidarErr) {
-      console.error("[alldl] Haidar failed:", haidarErr.message);
-    }
-  }
-
-  // Gagal semua
-  if (!result || !result.download_url) {
+    if (!picked) throw new Error("Media yang diminta tidak tersedia");
+    fetched = await fetchMediaBuffer(picked, { maxBytes: MAX_BYTES });
+    if (!fetched?.buffer?.length) throw new Error("buffer kosong");
+  } catch (dlErr) {
+    console.error("[alldl] resolve/download failed:", dlErr.message);
     if (progressMsg?.key) {
       try { await sock.sendMessage(m.chat, { delete: progressMsg.key }); } catch {}
     }
-    // Clear session
     dlSessions.delete(m.sender);
     return m.reply(raraGagal("AllDL"));
-  }
-
-  // Download buffer
-  const maxSize = isAudio ? 50 : 100;
-  let buffer = null;
-  try {
-    buffer = await downloadBuffer(result.download_url, maxSize);
-  } catch (dlErr) {
-    if (progressMsg?.key) {
-      try { await sock.sendMessage(m.chat, { delete: progressMsg.key }); } catch {}
-    }
-    dlSessions.delete(m.sender);
-    return m.reply(
-      raraError(
-        "AllDL",
-        `File terlalu besar untuk dikirim langsung. Download manual di:\n${result.download_url}`
-      )
-    );
   }
 
   // Hapus pesan progress
@@ -383,17 +265,26 @@ async function runSessionDownload(sock, m, session, choice) {
     try { await sock.sendMessage(m.chat, { delete: progressMsg.key }); } catch {}
   }
 
-  // Format metadata kaya jika dari AIO
-  const title = result.title || "Downloaded";
-  const formatLabel = isAudio ? "🎵 MP3" : isImage ? "🖼️ Image" : `📹 ${result.format || "HD"}`;
-  const methodTag = usedMethod === "savenow" ? "SaveNow" : "AIO Scraper";
+  const buffer = fetched.buffer;
+  const kind = fetched.type === "image" ? "image" : fetched.type === "audio" ? "audio" : "video";
+  const effAudio = kind === "audio";
+  const effImage = kind === "image";
+  const title = resolved.title || "Downloaded";
+  const usedMethod = resolved.source || "AIOScraper";
+  const result = {
+    title,
+    type: kind,
+    format: picked.quality || format,
+    platform: platform.name,
+    aioResult: resolved,
+  };
 
-  const aioMeta = result.aioResult || {};
+  const aioMeta = resolved;
   const ctxInfo = mediaPreviewCard({
     title,
-    body: `${platform.name} • ${isAudio ? "MP3 Audio" : isImage ? "Image" : "Video"}`,
+    body: `${platform.name} • ${effAudio ? "MP3 Audio" : effImage ? "Image" : "Video"}`,
     sourceUrl: url,
-    thumbnailUrl: aioMeta.thumbnail || result.thumbnail_url || "",
+    thumbnailUrl: aioMeta.thumbnail || "",
   });
   // format owner 19 Sep (disamakan ke semua downloader): judul/uploader/username/
   // durasi/view/like/komentar/share/download — header dinamis per platform
@@ -407,13 +298,13 @@ async function runSessionDownload(sock, m, session, choice) {
     likes: aioMeta.likes || null,
     comments: aioMeta.comments || null,
     shares: aioMeta.shares || null,
-    download: isAudio ? "MP3" : isImage ? "Foto" : (result.format || "HD"),
+    download: effAudio ? "MP3" : effImage ? "Foto" : (picked.quality || "HD"),
   });
 
   try {
     // kartu info media (batch download)
-    const sendCard = await dlCard((result.type === "audio" || isAudio) ? "audio" : (result.type === "image" || isImage) ? "gambar" : "video", { buffer: buffer }, [["Judul", String(title).slice(0, 40)], ["Platform", result.platform || platform.name || "-"]]);
-    if (result.type === "audio" || isAudio) {
+    const sendCard = await dlCard(effAudio ? "audio" : effImage ? "gambar" : "video", { buffer: buffer }, [["Judul", String(title).slice(0, 40)], ["Platform", result.platform || platform.name || "-"]]);
+    if (effAudio) {
       await sock.sendMessage(
         m.chat,
         {
@@ -426,7 +317,7 @@ async function runSessionDownload(sock, m, session, choice) {
       );
       // kartu teks setelah audio (audio gak bisa caption)
       if (sendCard) await m.reply(sendCard);
-    } else if (result.type === "image" || isImage) {
+    } else if (effImage) {
       await sock.sendMessage(
         m.chat,
         {
@@ -437,15 +328,29 @@ async function runSessionDownload(sock, m, session, choice) {
         { quoted: m }
       );
     } else {
-      await sock.sendMessage(
-        m.chat,
-        {
-          video: buffer,
-          caption: (sendCard || caption),
-          contextInfo: ctxInfo,
-        },
-        { quoted: m }
-      );
+      if (buffer.length > 16 * 1024 * 1024) {
+        await sock.sendMessage(
+          m.chat,
+          {
+            document: buffer,
+            mimetype: "video/mp4",
+            fileName: (title.replace(/[^\w\s-]/g, "").trim().slice(0, 40) || "video") + ".mp4",
+            caption: (sendCard || caption),
+            contextInfo: ctxInfo,
+          },
+          { quoted: m }
+        );
+      } else {
+        await sock.sendMessage(
+          m.chat,
+          {
+            video: buffer,
+            caption: (sendCard || caption),
+            contextInfo: ctxInfo,
+          },
+          { quoted: m }
+        );
+      }
       await offerConvert(sock, m, { buffer, type: "video", platform: platform.name, title, sourceUrl: url });
     }
     await m.reply(raraBerhasil("AllDL"));

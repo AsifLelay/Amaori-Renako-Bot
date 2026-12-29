@@ -1,14 +1,13 @@
 // RARA AI - MULTI DEVICE, AIZAT, MADE IN INDONESIA
 // ytmp3.js — Download audio YouTube
-// Primary: IkyyXD /download/ytmp3 → Sanka AIO → ytdl fallback
+// Primary: IkyyXD /download/ytmp3 → resolver terpadu (dl-engine) + konversi MP3 via ffmpeg
 import axios from "axios";
-import ytdl, { fallbackToMp3Buffer } from "../../src/scraper/ytdl.js";
-import { raraGuide, raraSalah, raraError, raraBerhasil, raraGagal, raraGangguan } from "../../src/lib/rara-menu-style.js";
+import { resolveDl, chooseMedia, fetchMediaBuffer } from "../../src/scraper/dl-engine.js";
+import { raraGuide, raraSalah, raraBerhasil, raraGagal } from "../../src/lib/rara-menu-style.js";
 import { sendUsageCard } from "../../src/lib/rara-menu-card.js";
-import { getSankaConfig } from "../../src/lib/config/env-loader.js";
 import { tiktokCaption } from "../../src/lib/rara-tiktok-format.js";
 import { mediaResultCard, probeBuffer, probeMedia } from "../../src/lib/rara-media-result.js";
-// kartu info media (batch download) — helper ringkas, best-effort tak pernah ganggu kirim
+
 async function dlCard(type, probe, request) {
   try {
     const info = probe.buffer != null ? await probeBuffer(probe.buffer, { mime: probe.mime }) : await probeMedia(probe.url);
@@ -20,39 +19,6 @@ async function dlCard(type, probe, request) {
   } catch { return null; }
 }
 
-
-// Caption builder LOKAL (bukan shared lib — owner: tiap fitur punya sendiri, 14 Sep 2026)
-function mediaCaption({
-  platformIcon = "📥",
-  platformName = "Download",
-  title, author, authorHandle, duration, uploadDate,
-  views, likes, comments, shares, downloads, subscribers,
-  description, format, method,
-} = {}) {
-  const lines = [];
-  if (title) lines.push(`Title: ${String(title).slice(0, 80)}`);
-  let authorStr = "";
-  if (author && authorHandle) authorStr = `${author} (@${authorHandle})`;
-  else if (author) authorStr = String(author);
-  else if (authorHandle) authorStr = `@${authorHandle}`;
-  if (authorStr) lines.push(`Author: ${authorStr}`);
-  if (duration) lines.push(`Duration: ${String(duration)}`);
-  if (uploadDate) lines.push(`Upload: ${String(uploadDate)}`);
-  if (views) lines.push(`Views: ${String(views)}`);
-  if (likes) lines.push(`Likes: ${String(likes)}`);
-  if (comments) lines.push(`Comments: ${String(comments)}`);
-  if (shares) lines.push(`Shares: ${String(shares)}`);
-  if (downloads) lines.push(`Downloads: ${String(downloads)}`);
-  if (subscribers) lines.push(`Subs: ${String(subscribers)}`);
-  if (description && String(description).trim()) {
-    lines.push(`Desc: ${String(description).trim().slice(0, 120)}`);
-  }
-  if (format) lines.push(`Format: ${format}`);
-  if (method) lines.push(`Source: ${method}`);
-  return lines.join("\n");
-}
-
-
 const pluginConfig = {
   name: "ytmp3",
   alias: ["ytmp3"],
@@ -63,60 +29,65 @@ const pluginConfig = {
   cooldown: 20, energi: 2, isEnabled: true,
 };
 
-const sankaConfig = getSankaConfig();
 const IKYY = "https://api.ikyyxd.my.id";
 
-async function getAudioDownload(url) {
+async function getAudioBuffer(url) {
   // Method 1: IkyyXD ytmp3
   try {
     const { data } = await axios.get(`${IKYY}/download/ytmp3`, {
       params: { url },
-      timeout: 60000,
+      timeout: 35000,
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0 Safari/537.36" },
     });
     if (data?.status && data?.result) {
       const r = data.result;
       const dl = r.audio?.url || r.download_url || r.url;
-      if (dl) return { download: dl, title: r.title || "YouTube Audio", method: "IkyyXD", thumbnail: r.thumbnail };
+      if (dl) {
+        try {
+          const fetched = await fetchMediaBuffer(
+            { url: dl, type: "audio", ext: "mp3", needsConvert: !/\.mp3(\?|$)/i.test(dl) },
+            { maxBytes: 95 * 1024 * 1024 }
+          );
+          if (fetched?.buffer?.length) {
+            return { buffer: fetched.buffer, title: r.title || "YouTube Audio", method: "IkyyXD", thumbnail: r.thumbnail, duration: r.duration };
+          }
+        } catch (e) {
+          console.error("[ytmp3.js] IkyyXD fetch:", e.message);
+        }
+      }
     }
   } catch (e) { console.error("[ytmp3.js] IkyyXD:", e.message); }
 
-  // Method 2: Sanka AIO API
-  try {
-    const { data } = await axios.get(
-      `${sankaConfig.baseUrl}/download/aio?apikey=${sankaConfig.apikey}&url=${encodeURIComponent(url)}`,
-      { timeout: 30000 }
-    );
-    if (data?.status && data?.result) {
-      const r = data.result;
-      const dl = r.mp3 || r.audio || r.dl || r.url || (r.medias?.find(m => m.type?.includes("audio"))?.url);
-      if (dl) return { download: dl, title: r.title || r.meta?.title, method: "Sanka" };
-    }
-  } catch (e) { console.error("[ytmp3.js] Sanka:", e.message); }
-
-  // Method 3: ytdl-core (fallback lokal)
-  const fallback = await ytdl(url, "mp3");
-  if (fallback?.status && fallback?.dl) {
-    return { download: fallback.dl, title: fallback.title, method: "ytdl", isFallback: true };
-  }
-
-  throw new Error(fallback?.mess || "Gagal mendapatkan audio download URL");
+  // Method 2: resolver terpadu (IkyyXD AIO → NixDL → yt-dlp)
+  const resolved = await resolveDl(url);
+  const picked = chooseMedia(resolved, { type: "audio", maxBytes: 95 * 1024 * 1024 });
+  if (!picked) throw new Error("Audio tidak ditemukan");
+  const fetched = await fetchMediaBuffer(picked, { maxBytes: 95 * 1024 * 1024 });
+  if (!fetched?.buffer?.length) throw new Error("Buffer audio kosong");
+  return {
+    buffer: fetched.buffer,
+    title: resolved.title || "YouTube Audio",
+    method: resolved.source || "AIO",
+    thumbnail: resolved.thumbnail,
+    duration: resolved.duration,
+  };
 }
 
 async function handler(m, { sock }) {
   const url = m.text?.trim();
   if (!url) {
     return m.reply(raraGuide("ytmp3", {
- kaomoji: "ヾ(´︶`*)ﾉ",
- sapaan: "konversi video youtube jadi mp3? gas! (◠‿◠)",
+      kaomoji: "₍ᐢ. ̫ .ᐢ₎",
+      sapaan: "konversi video youtube jadi mp3? gas! (◕ᴗ◕✿)",
       cara: "tempel link youtubenya sesudah command",
       contoh: `${m.prefix}${m.command || "ytmp3"} https://youtu.be/xxx`,
       note: "nanti bot unduh langsung audionya dari video tersebut",
-      spec: ["⚡ energi 2", "⏱ 20dtk", "💸 gratis"],
+      spec: ["⚡ energi 2", "⏱ 20dtk", "🎁 gratis"],
     }));
   }
   if (!url.includes("youtube.com") && !url.includes("youtu.be")) {
     return await sendUsageCard(sock, m, raraSalah("ytmp3", {
- kaomoji: "(・_・;)",
+      kaomoji: "(｡•́︿•̀｡)",
       pesan: "linknya kok bukan dari youtube kak? ulangi yang bener ya~",
       contoh: `${m.prefix}${m.command || "ytmp3"} link youtube`,
     }), { name: "ytmp3" });
@@ -124,7 +95,7 @@ async function handler(m, { sock }) {
 
   try {
     await m.react("🕒");
-    const result = await getAudioDownload(url);
+    const result = await getAudioBuffer(url);
 
     let ytMeta = {};
     try {
@@ -132,39 +103,25 @@ async function handler(m, { sock }) {
       ytMeta = { author: oe?.author_name, thumbnail: result.thumbnail || oe?.thumbnail_url };
     } catch {}
 
-    // format owner 19 Sep — disamakan ke semua downloader
     const caption = tiktokCaption({
       header: "YouTube Downloader",
       title: result.title || "YouTube Audio",
       uploader: ytMeta.author || null,
       duration: result.duration || null,
-      views: result.views || null,
       download: "MP3",
     });
 
     await m.react("🐣");
-
-    if (result.isFallback) {
-      const mp3Buffer = await fallbackToMp3Buffer(result.download);
-      await sock.sendMessage(m.chat, {
-        audio: mp3Buffer, mimetype: "audio/mpeg", ptt: false,
-        fileName: `${result.title || "audio"}.mp3`,
-        contextInfo: { externalAdReply: { title: result.title || "YouTube MP3", body: "Rara AI Downloader", thumbnailUrl: ytMeta.thumbnail, sourceUrl: url } },
-      }, { quoted: m });
-      // kartu teks setelah audio (audio gak bisa caption)
-      const fCard = await dlCard("audio", { buffer: mp3Buffer, mime: "audio/mpeg" }, [["Judul", (result.title || "audio").slice(0, 40)]]);
-      if (fCard) await m.reply(fCard);
-    } else {
-      await sock.sendMedia(m.chat, result.download, null, m, {
-        type: "audio", mimetype: "audio/mpeg", ptt: false,
-        fileName: result.title || "audio.mp3",
-      });
-      const uCard = await dlCard("audio", { url: result.download }, [["Judul", (result.title || "audio").slice(0, 40)]]);
-      if (uCard) await m.reply(uCard); else await m.reply(raraBerhasil("ytmp3"));
-    }
+    await sock.sendMessage(m.chat, {
+      audio: result.buffer, mimetype: "audio/mpeg", ptt: false,
+      fileName: `${String(result.title || "audio").replace(/[^\w\s-]/g, "").trim().slice(0, 40) || "audio"}.mp3`,
+      contextInfo: { externalAdReply: { title: result.title || "YouTube MP3", body: "Rara AI Downloader", thumbnailUrl: ytMeta.thumbnail, sourceUrl: url } },
+    }, { quoted: m });
+    const ytAudCard = await dlCard("audio", { buffer: result.buffer, mime: "audio/mpeg" }, [["Judul", (result.title || "audio").slice(0, 40)]]);
+    if (ytAudCard) await m.reply(ytAudCard);
     await m.reply(caption);
   } catch (err) {
-    console.error("[YTMP3]", err);
+    console.error("[YTMP3]", err?.message || err);
     await m.react("❌");
     m.reply(raraGagal("YTmp3"));
   }

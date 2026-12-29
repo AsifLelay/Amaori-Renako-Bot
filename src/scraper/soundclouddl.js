@@ -91,13 +91,26 @@ async function scdl(url) {
 
   if (!track || !track.id) throw new Error("Track tidak ditemukan");
 
-  // Cari progressive transcoding (direct MP3)
+  // Cari transcoding: utamakan progressive (direct MP3), fallback HLS (aac/opus)
   const transcodings = track.media?.transcodings || [];
-  const progressive = transcodings.find((t) => t.format?.protocol === "progressive");
-  if (!progressive) throw new Error("Audio stream tidak tersedia untuk track ini");
+  const progressive = transcodings.find(
+    (t) => t.format?.protocol === "progressive" && t.url,
+  );
+  const hls =
+    transcodings
+      .filter((t) => t.format?.protocol === "hls" && t.url)
+      .sort((a, b) => {
+        const qa = Number(a.quality) || 0;
+        const qb = Number(b.quality) || 0;
+        const ma = /mp3/i.test(a.preset || "") ? 1 : 0;
+        const mb = /mp3/i.test(b.preset || "") ? 1 : 0;
+        return qb - qa || mb - ma;
+      })[0] || null;
+  const chosen = progressive || hls;
+  if (!chosen) throw new Error("Audio stream tidak tersedia untuk track ini");
 
   // Resolve stream URL
-  const { data: streamData } = await axios.get(progressive.url, {
+  const { data: streamData } = await axios.get(chosen.url, {
     params: { client_id },
     headers: { "User-Agent": "Mozilla/5.0" },
     timeout: 15000,
@@ -108,13 +121,16 @@ async function scdl(url) {
   return {
     title: track.title,
     uploader: track.user?.username || "Unknown",
+    author: track.user?.username || "Unknown",
     duration: formatDuration(track.duration),
     views: formatNumber(track.playback_count),
     likes: formatNumber(track.likes_count),
+    thumb: track.artwork_url || track.user?.avatar_url || null,
     thumbnail: track.artwork_url || track.user?.avatar_url || null,
     download_url: streamData.url,
+    isHls: !progressive,
+    format: progressive ? "mp3" : "hls",
     size: "~" + Math.round((track.duration / 1000) * 0.02 * 1000) / 1000 + " MB",
-    format: "mp3",
   };
 }
 

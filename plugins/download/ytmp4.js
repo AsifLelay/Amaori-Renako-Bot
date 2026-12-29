@@ -4,6 +4,7 @@
 // hasilnya jauh lebih jernih daripada re-encode API) → IkyyXD → Sanka → ytdl fallback
 import axios from "axios";
 import ytdl from "../../src/scraper/ytdl.js";
+import { resolveDl, chooseMedia, fetchMediaBuffer } from "../../src/scraper/dl-engine.js";
 import { downloadVideo, isYtDlpAvailable } from "../../src/scraper/rara-ytdlp.js";
 import { raraGuide, raraError, raraBerhasil, raraGagal, raraGangguan } from "../../src/lib/rara-menu-style.js";
 import { getSankaConfig } from "../../src/lib/config/env-loader.js";
@@ -162,7 +163,50 @@ async function handler(m, { sock }) {
       }
     }
 
-    // ── FALLBACK: API chain lama (Ikyy → Sanka → ytdl) ──
+    // ── FALLBACK 1: resolver terpadu (IkyyXD AIO + merge ffmpeg / NixDL) ──
+    try {
+      const resolved = await resolveDl(url);
+      const picked = chooseMedia(resolved, {
+        type: "video",
+        quality: parseInt(quality, 10) || 720,
+        maxBytes: 90 * 1024 * 1024,
+      });
+      if (picked) {
+        const fetched = await fetchMediaBuffer(picked, { maxBytes: 95 * 1024 * 1024 });
+        if (fetched?.buffer?.length) {
+          let ytMetaD = {};
+          try {
+            const { data: oeD } = await axios.get(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`, { timeout: 8000 });
+            ytMetaD = { author: oeD?.author_name, thumbnail: oeD?.thumbnail_url, title: oeD?.title };
+          } catch {}
+          const titleD = resolved.title || ytMetaD.title || "YouTube Video";
+          const capD = tiktokCaption({
+            header: "YouTube Downloader",
+            title: titleD,
+            uploader: resolved.author || ytMetaD.author || null,
+            duration: resolved.duration || null,
+            download: `${picked.quality || quality + "p"}`,
+          });
+          await m.react("🐣");
+          const cardD = await dlCard(fetched.buffer.length > 16 * 1024 * 1024 ? "dokumen" : "video", { buffer: fetched.buffer }, [["Judul", titleD.slice(0, 40)], ["Kualitas", String(picked.quality || quality + "p")]]);
+          if (fetched.buffer.length > 16 * 1024 * 1024) {
+            await sock.sendMessage(m.chat, {
+              document: fetched.buffer,
+              mimetype: "video/mp4",
+              fileName: `${titleD.replace(/[^a-zA-Z0-9 _-]/g, "").slice(0, 40) || "video"}-${quality}p.mp4`,
+              caption: (cardD || capD),
+            }, { quoted: m });
+          } else {
+            await sock.sendMessage(m.chat, { video: fetched.buffer, caption: (cardD || capD) }, { quoted: m });
+          }
+          return await m.reply(raraBerhasil("ytmp4"));
+        }
+      }
+    } catch (eD) {
+      console.error("[YTMP4] resolver terpadu gagal, lanjut fallback API lama:", eD.message);
+    }
+
+    // ── FALLBACK 2: API chain lama (Ikyy → Sanka → ytdl) ──
     const result = await getVideoDownloadUrl(url);
 
     let ytMeta = {};

@@ -13,7 +13,6 @@ const toSC = (x) => String(x || '').replace(/[a-z]/g, (c) => ({ a: '\u1D00', b: 
 const files = {
   react: "../../plugins/tools/react.js",
   pollination: "../../plugins/ai/pollination.js",
-  fakemsg: "../../plugins/group/fakemsg.js",
   simulate: "../../plugins/owner/simulate.js",
   aicheck: "../../plugins/tools/aicheck.js",
   crm: "../../plugins/tools/crm.js",

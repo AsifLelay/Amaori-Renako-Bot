@@ -1,10 +1,9 @@
 // RARA AI - MULTI DEVICE, AIZAT, MADE IN INDONESIA
 // aio — All in one downloader
 // Primary: IkyyXD all-in-one | Fallback: builtin aiodl scraper
-import { ikyyAio } from "../../src/scraper/ikyydl.js";
-import { aiodl } from "../../src/scraper/aio.js";
+import { resolveDl, chooseMedia, fetchMediaBuffer } from "../../src/scraper/dl-engine.js";
 import { saluranCtx } from "../../src/lib/rara-context.js";
-import { raraError, raraEmpty, raraGuide, raraNoInput, raraBerhasil, raraGagal, raraGangguan } from "../../src/lib/rara-menu-style.js";
+import { raraError, raraSalah, raraEmpty, raraGuide, raraNoInput, raraBerhasil, raraGagal, raraGangguan } from "../../src/lib/rara-menu-style.js";
 import { sendUsageCard } from "../../src/lib/rara-menu-card.js";
 import { mediaResultCard, probeBuffer, probeMedia } from "../../src/lib/rara-media-result.js";
 // kartu info media (batch download) — helper ringkas, best-effort tak pernah ganggu kirim
@@ -88,57 +87,51 @@ async function handler(m, { sock }) {
   try {
     await m.react("🕒");
 
-    // Step 1: Try IkyyXD all-in-one
-    let result = await ikyyAio(url);
-
-    // Step 2: Fallback to builtin scraper
-    if (!result || !result.medias?.length) {
-      console.log("[aio.js] IkyyXD failed, falling back to builtin...");
-      const builtin = await aiodl(url);
-      if (builtin?.media?.length) {
-        // Normalize builtin format to match ikyy format
-        result = {
-          title: builtin.title || "Media",
-          medias: builtin.media.map(item => ({
-            url: item.url,
-            quality: item.quality || "default",
-            ext: item.ext || (item.type === "audio" ? "mp3" : "mp4"),
-            type: item.type || "video",
-          })),
-        };
-      }
-    }
-
-    if (!result || !result.medias?.length) {
-      await m.react("❌");
-      return m.reply(raraError('AIO', 'Gagal ambil media — pastikan URL valid ya'));
-    }
-
+    // Resolve via engine terpadu (IkyyXD / NixDL / TikWM / fxtwitter / Mori / SoundCloud)
+    const resolved = await resolveDl(url);
+    const hasVideo = resolved.medias.some((x) => x.type === "video");
+    const hasAudio = resolved.medias.some((x) => x.type === "audio");
+    const wantType = hasVideo ? "video" : hasAudio ? "audio" : "image";
+    const picked = chooseMedia(resolved, { type: wantType, quality: 720, maxBytes: 90 * 1024 * 1024 });
+    if (!picked) throw new Error("Media tidak ditemukan");
+    const fetched = await fetchMediaBuffer(picked, { maxBytes: 95 * 1024 * 1024 });
+    const buffer = fetched.buffer;
+    if (!buffer?.length) throw new Error("Buffer kosong");
+    const outType = fetched.type === "image" ? "image" : fetched.type === "audio" ? "audio" : "video";
+    const title = resolved.title || "Media";
     const ctxInfo = saluranCtx();
-
-    for (const item of result.medias) {
-      // kartu info media (batch download)
-      const itemCard = await dlCard(item.type === "audio" ? "audio" : item.type === "video" ? "video" : "gambar", { url: item.url }, [["Judul", String(result.title || "media").slice(0, 40)]]);
-      if (item.type === "video") {
-        await sock.sendMedia(m.chat, item.url, (itemCard || result.title || null), m, {
-          type: "video",
-          contextInfo: ctxInfo,
-        });
-      } else if (item.type === "audio") {
+    const itemCard = await dlCard(outType === "audio" ? "audio" : outType === "image" ? "gambar" : "video", { buffer }, [["Judul", String(title).slice(0, 40)]]);
+    if (outType === "video") {
+      if (buffer.length > 16 * 1024 * 1024) {
         await sock.sendMessage(m.chat, {
-          audio: { url: item.url },
-          mimetype: "audio/mpeg",
+          document: buffer,
+          mimetype: "video/mp4",
+          fileName: title.replace(/[^\w\s-]/g, "").trim().slice(0, 40) + ".mp4",
+          caption: (itemCard || title),
           contextInfo: ctxInfo,
         }, { quoted: m });
-        // kartu teks setelah audio (audio gak bisa caption)
-        if (itemCard) await m.reply(itemCard);
       } else {
-        await sock.sendMedia(m.chat, item.url, (itemCard || result.title || null), m, {
-          type: "image",
+        await sock.sendMessage(m.chat, {
+          video: buffer,
+          caption: (itemCard || title),
           contextInfo: ctxInfo,
-        });
+        }, { quoted: m });
       }
-      break; // Send first/best quality only
+    } else if (outType === "audio") {
+      await sock.sendMessage(m.chat, {
+        audio: buffer,
+        mimetype: "audio/mpeg",
+        fileName: title.replace(/[^\w\s-]/g, "").trim().slice(0, 40) + ".mp3",
+        contextInfo: ctxInfo,
+      }, { quoted: m });
+      // kartu teks setelah audio (audio gak bisa caption)
+      if (itemCard) await m.reply(itemCard);
+    } else {
+      await sock.sendMessage(m.chat, {
+        image: buffer,
+        caption: (itemCard || title),
+        contextInfo: ctxInfo,
+      }, { quoted: m });
     }
 
     await m.react("🐣");

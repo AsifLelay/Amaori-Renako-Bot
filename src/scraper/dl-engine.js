@@ -17,10 +17,14 @@ export const WA_MEDIA_LIMIT = 16 * 1024 * 1024;
 
 // ── util ────────────────────────────────────────────────────────────────
 function cleanUrl(u) {
-  return String(u || "")
+  let s = String(u || "")
     .replace(/\\\//g, "/")
     .replace(/&amp;/g, "&")
     .trim();
+  // Buang prefix ganda (mis. "https://www.tikwm.comhttps://cdn...")
+  const dup = s.match(/^https?:\/\/[^/]+?(https?:\/\/.+)$/i);
+  if (dup) s = dup[1];
+  return s;
 }
 
 function extOf(u) {
@@ -306,15 +310,22 @@ async function engineTikwm(url) {
   );
   const d = data?.data;
   if (!d) throw new Error(data?.msg || "TikWM gagal");
+  // TikWM kadang mengembalikan URL absolut penuh atau path relatif
+  const twUrl = (u) => {
+    const s = cleanUrl(u);
+    if (!s) return "";
+    if (/^https?:\/\//i.test(s)) return s;
+    return `https://www.tikwm.com${s.startsWith("/") ? "" : "/"}${s}`;
+  };
   const medias = [];
   if (d.images?.length && !d.play) {
     for (const img of d.images.slice(0, 10)) {
-      medias.push({ url: cleanUrl(img), type: "image", quality: "Original", ext: "jpg" });
+      medias.push({ url: twUrl(img), type: "image", quality: "Original", ext: "jpg" });
     }
   } else {
-    if (d.hdplay) medias.push({ url: `https://www.tikwm.com${d.hdplay}`, type: "video", quality: "HD No Watermark", ext: "mp4", hasAudio: true });
-    if (d.play) medias.push({ url: `https://www.tikwm.com${d.play}`, type: "video", quality: "No Watermark", ext: "mp4", hasAudio: true });
-    if (d.music) medias.push({ url: cleanUrl(d.music.startsWith("http") ? d.music : `https://www.tikwm.com${d.music}`), type: "audio", quality: "MP3", ext: "mp3" });
+    if (d.hdplay) medias.push({ url: twUrl(d.hdplay), type: "video", quality: "HD No Watermark", ext: "mp4", hasAudio: true });
+    if (d.play) medias.push({ url: twUrl(d.play), type: "video", quality: "No Watermark", ext: "mp4", hasAudio: true });
+    if (d.music) medias.push({ url: twUrl(d.music), type: "audio", quality: "MP3", ext: "mp3" });
   }
   if (!medias.length) throw new Error("TikWM tidak mengembalikan media");
   return {
@@ -322,7 +333,7 @@ async function engineTikwm(url) {
     title: d.title || "TikTok",
     author: d.author?.nickname || null,
     authorHandle: d.author?.unique_id || null,
-    thumbnail: d.cover ? `https://www.tikwm.com${d.cover}` : "",
+    thumbnail: d.cover ? twUrl(d.cover) : "",
     duration: d.duration || null,
     medias,
   };

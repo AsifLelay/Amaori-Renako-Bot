@@ -2,14 +2,14 @@
 
 # Amaori Renako Bot
 
-**Bot WhatsApp multi-device berbasis Baileys (Node.js) dengan 7.200+ command, 2.088+ plugin, dan 54 kategori — AI, RPG, downloader, panel Pterodactyl, dan otomasi lengkap dalam satu bot.**
+**Bot WhatsApp multi-device berbasis Baileys (Node.js) dengan 7.190 command, 2.070 plugin, dan 54 kategori — AI, RPG, downloader, panel Pterodactyl, dan otomasi lengkap dalam satu bot.**
 
 **Dibuat dan dikembangkan oleh [Aizat](https://github.com/itsmeeaizat1) — made in Indonesia. 🇮🇩**
 
 <p>
   <img src="https://img.shields.io/badge/Version-24.2.8-orange?style=flat-square&logo=git&logoColor=white">
-  <img src="https://img.shields.io/badge/Plugin-2.088%2B-blue?style=flat-square&logo=fire">
-  <img src="https://img.shields.io/badge/Command-7.232-blueviolet?style=flat-square&logo=terminal">
+  <img src="https://img.shields.io/badge/Plugin-2.070-blue?style=flat-square&logo=fire">
+  <img src="https://img.shields.io/badge/Command-7.190-blueviolet?style=flat-square&logo=terminal">
   <img src="https://img.shields.io/badge/Kategori-54-green?style=flat-square&logo=folder">
   <img src="https://img.shields.io/badge/Node.js-22%2B-339933?style=flat-square&logo=node.js&logoColor=white">
 </p>
@@ -52,12 +52,14 @@
 
 ### Desember 2026
 
+- **Fix Downloader (resolver terpadu + ffmpeg)** — `.alldl`, `.alldownloader`, `.alldownloaderv4`, `.morialldownloader`, `.aio`, `.ytmp3`, dan `.ytmp4` kini memakai resolver terpadu `src/scraper/dl-engine.js` (IkyyXD, NixDL, TikWM, fxtwitter, Mori, SoundCloud API). YouTube 720p/1080p video-only + audio di-merge otomatis via ffmpeg, audio/HLS SoundCloud dikonversi ke MP3, unduhan besar memakai Range paralel anti-throttle, dan fallback chain tidak lagi merantai balasan menu/panduan.
+- **Hapus fitur fake/prank menipu** — 18 plugin dihapus: `fakedana`, `fakebankjago`, `fakeff`, `fakeff2`, `fakeffduo`, `fakeml`, `fakestory`, `fakestory2`, `fakestory3`, `fakestory4`, `fakethreads`, `fakedev`, `fakedev2`, `fakedev3`, `fakecall`, `fakemsg`, `fakechat`, dan `fakegc`.
 - **Repo Baru — `AsifLelay/Amaori-Renako-Bot`** — repo privat ini jadi tujuan push utama; README, clone URL, badge CI/CD, dan seluruh tautan mengarah ke repo baru.
 - **Fix `.rchat` (teks balasan tampil)** — balasan 9Router Chat sekarang dikirim lewat jalur teks polos (`__plain`) sehingga tidak lagi hilang dibuang senyap oleh kartu V1 `interactiveMessage`; jalur error juga di-bypass biar pesan error tetap kelihatan.
 - **Fix `.tt` / TikTok (bubble kosong)** — thumbnail video kini selalu ter-generate (binary `@ffmpeg-installer` didaftarkan ke `PATH` di Windows), dan kartu preview dengan `thumbnailUrl` cover yang sering 403 dihapus dari kiriman video → video tampil normal dengan caption.
 - **9Router Lokal 0.6.5** — gateway AI lokal `127.0.0.1:20128` diperbarui dari 0.5.75 ke 0.6.5 (self-heal + auto-respawn; 31 model aktif mengikuti key yang tersync).
 - **Default model Antigravity** — model default chat diarahkan ke `ag/gemini-helium-low` (provider tetap Antigravity, bukan ganti provider) karena `ag/gemini-3.8-flash` sempat 503.
-- **Statistik sinkron** — plugin 2.088 file, 7.232 command + alias, 54 kategori, 68 provider API key terpusat, 4.727 skill agent, 1.000+ file test.
+- **Statistik sinkron** — plugin 2.070 file, 7.190 command + alias, 54 kategori, 68 provider API key terpusat, 4.727 skill agent, 1.000+ file test.
 
 ### Oktober 2026
 
@@ -95,7 +97,7 @@
 - **Animasi Sinematik** — tiap game punya animasi khas dari pustaka animasi terpusat.
 
 ### Media & Pengunduh
-- **Downloader Multi-Platform** — YouTube, TikTok, Instagram, Facebook, Spotify, SoundCloud, Threads, dan lainnya dengan deteksi platform otomatis + fallback multi-provider.
+- **Downloader Multi-Platform** — YouTube (termasuk merge video+audio 720p/1080p via ffmpeg), TikTok, Instagram, Facebook, Spotify, SoundCloud (HLS→MP3), X/Twitter, Pinterest, dan lainnya dengan deteksi platform otomatis + fallback multi-provider terpadu (`dl-engine`).
 - **Sticker & Maker** — stiker, efek gambar, 80+ gaya AI (ghibli, disney, pixel, dll), canvas kreatif.
 - **Pencarian Tempat + Pin Lokasi** — hasil lengkap dengan ulasan, jam buka, dan pin lokasi asli WhatsApp.
 
@@ -124,8 +126,8 @@
 
 | Metric | Jumlah |
 |--------|--------|
-| Total Plugin | 2.088 file `.js` |
-| Total Command | 7.232 (utama + alias) |
+| Total Plugin | 2.070 file `.js` |
+| Total Command | 7.190 (utama + alias) |
 | Kategori | 54 |
 | AI Model (9Router, aktif) | 31 (katalog mengikuti key tersync) |
 | Game RPG & Interaktif | 255+ |
@@ -163,6 +165,7 @@ Amaori-Renako-Bot/
 │   ├── data/
 │   │   └── ptero-panels.json     # [SETTING PANEL] sumber kebenaran panel (menang dari config)
 │   ├── scraper/
+│   │   ├── dl-engine.js          # Resolver downloader terpadu + merge/HLS→MP3 (ffmpeg)
 │   │   ├── mori/                 # Engine Mori downloader — 17 platform/35 method (scrapr 1.2.1)
 │   │   └── mori-bridge.js        # Bridge ESM → scraper Mori + resolver link
 │   ├── lib/
@@ -191,7 +194,7 @@ Amaori-Renako-Bot/
 │   │   ├── panel/               # Klien Pterodactyl + provisioning server (cpanel, 1gb)
 │   │   └── rara-9router-local.js# Gateway AI lokal self-heal
 │
-├── plugins/                      # 🧩 2.088+ plugin command, 54 kategori folder:
+├── plugins/                      # 🧩 2.070 plugin command, 54 kategori folder:
 │   ├── main/ · owner/ · user/    #   menu, akses owner, profil, limit
 │   ├── ai/ · ai-agent/ · airich/ #   AI chat, agent native tool-call, 21 game arcade
 │   ├── download/                 #   morialldownloader (17 platform), yt, tiktok, dll

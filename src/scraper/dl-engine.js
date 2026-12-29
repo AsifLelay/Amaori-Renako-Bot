@@ -710,6 +710,115 @@ async function downloadBuf(url, maxBytes, headers = {}) {
   throw lastErr || new Error("Download gagal");
 }
 
+// Download HLS (m3u8) manual via Node lalu konversi lokal ke MP3.
+// Binary ffmpeg lama (mis. @ffmpeg-installer linux 2018) tidak selalu bisa HTTPS,
+// jadi playlist + segmen diunduh sendiri (dukung fMP4 EXT-X-MAP & TS).
+async function downloadHlsBuffer(m3u8Url, maxBytes, headers, depth = 0) {
+  const baseHeaders = { "User-Agent": UA, ...headers };
+  const res = await axios.get(m3u8Url, {
+    responseType: "text",
+    timeout: 30000,
+    headers: baseHeaders,
+    validateStatus: (s) => s < 400,
+    transformResponse: [(d) => d],
+  });
+  const text = String(res.data || "");
+  if (!text.includes("#EXTM3U")) throw new Error("Bukan playlist HLS");
+
+  // Master playlist → pilih varian dengan bandwidth tertinggi
+  if (/#EXT-X-STREAM-INF/i.test(text)) {
+    if (depth > 2) throw new Error("Master playlist HLS terlalu dalam");
+    const lines = text.split(/\r?\n/).map((l) => l.trim());
+    let best = null;
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i].startsWith("#EXT-X-STREAM-INF")) continue;
+      const bw = parseInt((lines[i].match(/BANDWIDTH=(\d+)/i) || [])[1] || "0", 10);
+      let uri = "";
+      for (let j = i + 1; j < lines.length; j++) {
+        if (!lines[j] || lines[j].startsWith("#")) continue;
+        uri = lines[j];
+        break;
+      }
+      if (!uri) continue;
+      const abs = new URL(uri, m3u8Url).href;
+      if (!best || bw > best.bw) best = { bw, url: abs };
+    }
+    if (!best) throw new Error("Varian HLS tidak ditemukan");
+    return downloadHlsBuffer(best.url, maxBytes, headers, depth + 1);
+  }
+
+  const lines = text.split(/\r?\n/).map((l) => l.trim());
+  const uris = [];
+  let initUrl = null;
+  for (const line of lines) {
+    if (!line) continue;
+    if (line.startsWith("#EXT-X-MAP")) {
+      const m = line.match(/URI="([^"]+)"/i);
+      if (m) initUrl = new URL(m[1], m3u8Url).href;
+      continue;
+    }
+    if (line.startsWith("#")) {
+      if (/^#EXT-X-KEY:.*METHOD=(?!NONE)/i.test(line)) {
+        throw new Error("HLS terenkripsi tidak didukung untuk unduhan langsung");
+      }
+      continue;
+    }
+    uris.push(new URL(line, m3u8Url).href);
+  }
+  if (!uris.length) throw new Error("Segmen HLS tidak ditemukan");
+
+  const CONCURRENCY = 4;
+  const segs = new Array(uris.length);
+  let next = 0;
+  let totalBytes = 0;
+  const worker = async () => {
+    while (true) {
+      const i = next++;
+      if (i >= uris.length) return;
+      let lastErr = null;
+      for (let att = 0; att < 3; att++) {
+        try {
+          const r = await axios.get(uris[i], {
+            responseType: "arraybuffer",
+            timeout: 60000,
+            headers: baseHeaders,
+            validateStatus: (s) => s < 400,
+            maxContentLength: maxBytes,
+            maxBodyLength: maxBytes,
+          });
+          const buf = Buffer.from(r.data);
+          totalBytes += buf.length;
+          if (totalBytes > maxBytes) throw new Error(`File terlalu besar untuk dikirim (${(totalBytes / 1048576).toFixed(1)} MB > ${(maxBytes / 1048576).toFixed(0)} MB)`);
+          segs[i] = buf;
+          lastErr = null;
+          break;
+        } catch (e) {
+          lastErr = e;
+          if (/terlalu besar/i.test(String(e.message || ""))) throw e;
+          if (att < 2) await new Promise((r) => setTimeout(r, 700 * (att + 1)));
+        }
+      }
+      if (lastErr) throw lastErr;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, uris.length) }, worker));
+
+  let initBuf = null;
+  if (initUrl) {
+    const r = await axios.get(initUrl, {
+      responseType: "arraybuffer",
+      timeout: 30000,
+      headers: baseHeaders,
+      validateStatus: (s) => s < 400,
+      maxContentLength: 16 * 1024 * 1024,
+    });
+    initBuf = Buffer.from(r.data);
+  }
+  const joined = Buffer.concat([...(initBuf ? [initBuf] : []), ...segs]);
+  if (!joined.length) throw new Error("Segmen HLS kosong");
+  return joined;
+}
+
 /**
  * Unduh buffer media (handle merge video+audio, HLS→MP3, konversi audio).
  * @returns {Promise<{buffer: Buffer, type: string, ext: string}>}
@@ -718,8 +827,15 @@ export async function fetchMediaBuffer(media, { maxBytes = 100 * 1024 * 1024, he
   if (!media?.url) throw new Error("Media URL kosong");
 
   if (media.hls || /\.m3u8(\?|$)/i.test(media.url)) {
-    const buffer = await toMp3Buffer(media.url, { isUrl: true });
-    return { buffer, type: "audio", ext: "mp3" };
+    try {
+      const raw = await downloadHlsBuffer(media.url, maxBytes, headers);
+      const buffer = await toMp3Buffer(raw);
+      return { buffer, type: "audio", ext: "mp3" };
+    } catch (e) {
+      console.error("[dl-engine] HLS direct gagal:", String(e.message || e).slice(0, 160));
+      const buffer = await toMp3Buffer(media.url, { isUrl: true });
+      return { buffer, type: "audio", ext: "mp3" };
+    }
   }
 
   if (media.needsMerge && media.audioUrl) {

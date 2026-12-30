@@ -83,17 +83,62 @@ const INCOMPATIBLE_VIDEO_CODECS = [
   Buffer.from("vp08"), // VP8
 ];
 
+// Baca fourcc video asli dari box MP4 `stsd` (bukan scan byte mentah —
+// scan 4 byte di seluruh file bisa nyasar ke data terkompresi `mdat` dan
+// memicu transcode padahal codec-nya sudah h264).
+function mp4VideoCodecs(buffer) {
+  const codecs = [];
+  try {
+    if (!buffer || buffer.length < 16) return codecs;
+    if (buffer.toString("latin1", 4, 8) !== "ftyp") return codecs; // bukan MP4
+    const scan = (start, end, depth = 0) => {
+      let off = start;
+      while (off + 8 <= end && depth < 8) {
+        let size = buffer.readUInt32BE(off);
+        const type = buffer.toString("latin1", off + 4, off + 8);
+        let header = 8;
+        if (size === 1) {
+          if (off + 16 > end) break;
+          size = Number(buffer.readBigUInt64BE(off + 8));
+          header = 16;
+        } else if (size === 0) {
+          size = end - off;
+        }
+        if (size < header || off + size > end) break;
+        if (type === "moov" || type === "trak" || type === "mdia" || type === "minf" || type === "stbl") {
+          scan(off + header, off + size, depth + 1);
+        } else if (type === "stsd") {
+          // stsd: version/flags (4 byte) + entry_count (4 byte), lalu sample entry
+          let p = off + header + 8;
+          const boxEnd = off + size;
+          while (p + 8 <= boxEnd) {
+            const esize = buffer.readUInt32BE(p);
+            if (esize < 8 || p + esize > boxEnd) break;
+            codecs.push(buffer.toString("latin1", p + 4, p + 8));
+            p += esize;
+          }
+        }
+        off += size;
+      }
+    };
+    scan(0, buffer.length);
+  } catch {}
+  return codecs;
+}
+
 function needsVideoTranscode(buffer) {
   if (!buffer || buffer.length < 12) return false;
-  // only scan moov-ish header region for speed (codec fourcc lives in stsd, near the start of moov)
-  const scanRegion = buffer.subarray(0, Math.min(buffer.length, 500000));
-  for (const codec of INCOMPATIBLE_VIDEO_CODECS) {
-    if (scanRegion.indexOf(codec) !== -1) return true;
+  const codecs = mp4VideoCodecs(buffer);
+  if (!codecs.length) {
+    // MP4 tak terbaca: scan terbatas di header saja
+    const scanRegion = buffer.subarray(0, Math.min(buffer.length, 65536));
+    return INCOMPATIBLE_VIDEO_CODECS.some((c) => scanRegion.indexOf(c) !== -1);
   }
-  return false;
+  return codecs.some((c) => INCOMPATIBLE_VIDEO_CODECS.some((b) => b.toString("latin1") === c));
 }
 
 function transcodeToWaCompatible(buffer) {
+  const startedAt = Date.now();
   return new Promise((resolve, reject) => {
     const tmpDir = getTempDir();
     const ts = Date.now();
@@ -112,10 +157,11 @@ function transcodeToWaCompatible(buffer) {
 
     ffmpeg(inputPath)
       .inputOptions(["-y"])
+      // Tanpa `-profile baseline -level 3.0`: level 3.0 tidak cukup untuk
+      // 1080x1920 (x264 kasih warning frame > level limit) — biar x264 pilih
+      // profil/level sendiri yang valid sesuai resolusi.
       .outputOptions([
         "-c:v", "libx264",
-        "-profile:v", "baseline",
-        "-level", "3.0",
         "-pix_fmt", "yuv420p",
         "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
         "-preset", "veryfast",
@@ -134,6 +180,9 @@ function transcodeToWaCompatible(buffer) {
           }
           const out = fs.readFileSync(outputPath);
           cleanup();
+          console.log(
+            `[VideoGuard] transcode selesai: ${buffer.length} → ${out.length} byte dalam ${Date.now() - startedAt}ms`,
+          );
           resolve(out);
         } catch (err) {
           cleanup();
@@ -152,7 +201,9 @@ function transcodeToWaCompatible(buffer) {
 async function ensureWaCompatibleVideo(buffer) {
   try {
     if (needsVideoTranscode(buffer)) {
-      console.log("[VideoGuard] Incompatible codec detected — transcoding to h264...");
+      console.log(
+        `[VideoGuard] codec tidak kompatibel (${mp4VideoCodecs(buffer).join(",") || "?"}) — transcoding ke h264...`,
+      );
       return await transcodeToWaCompatible(buffer);
     }
   } catch (e) {
@@ -325,6 +376,29 @@ async function extendSocket(sock) {
       } catch (e) {
         console.error("[SmallcapsGuard] skip:", e.message);
       }
+    }
+    // Panel diagnosa .alldldiag (30 Des 2026): pesan VIDEO + externalAdReply
+    // (varian F) dibuang senyap WA — tidak tampil di HP penerima. Video polos
+    // (D) dan video + quoted tanpa card (E) tampil normal. Buang externalAdReply
+    // khusus dari pesan video/document video; card tetap dipakai di teks/media lain.
+    try {
+      const isVideoMsg =
+        content &&
+        (content.video ||
+          (content.document &&
+            typeof content.mimetype === "string" &&
+            content.mimetype.startsWith("video/")));
+      if (isVideoMsg && content.contextInfo && content.contextInfo.externalAdReply) {
+        const { externalAdReply: _dropAd, ...restCtx } = content.contextInfo;
+        if (Object.keys(restCtx).length) {
+          content = { ...content, contextInfo: restCtx };
+        } else {
+          const { contextInfo: _dropCtx, ...restContent } = content;
+          content = restContent;
+        }
+      }
+    } catch (e) {
+      console.error("[VideoGuard] strip externalAdReply gagal:", e.message);
     }
     try {
       if (content && content.video) {
@@ -1108,4 +1182,5 @@ export {
   videoToWebp,
   simpleImageToWebp,
   getTempDir,
+  needsVideoTranscode,
 };

@@ -412,13 +412,42 @@ async function tick(print = console.log) {
 
 // ─── Lifecycle ───
 
+// Pasang listener pesan + status koneksi ke sock aktif. Dipanggil ulang tiap
+// reconnect: sock lama sudah mati, jadi listener lama harus dilepas dan
+// dipasang ke sock baru — kalau tidak, `📡 WA` macet di ❌ dan `📥 msg` = 0.
+function bindPingEvents(sock) {
+  try {
+    if (evBound?.msgs) pingSock?.ev?.off?.("messages.upsert", evBound.msgs);
+    if (evBound?.conn) pingSock?.ev?.off?.("connection.update", evBound.conn);
+  } catch {}
+  evBound = evBound || { msgs: null, conn: null };
+  evBound.msgs = evBound.msgs || (() => notePingMessage());
+  evBound.conn =
+    evBound.conn ||
+    ((u) => {
+      if (u?.connection) stats.waStatus = u.connection;
+    });
+  try {
+    if (sock?.ev?.on) {
+      sock.ev.on("messages.upsert", evBound.msgs);
+      sock.ev.on("connection.update", evBound.conn);
+    }
+  } catch {}
+}
+
 export function startPingLog(sock, opts = {}) {
   if (process.env.PINGLOG_OFF === "1") return { started: false, reason: "PINGLOG_OFF" };
   const ms = Number(opts.intervalMs) > 0 ? Number(opts.intervalMs) : DEFAULT_MS;
 
   // idempotent: udah jalan → cukup ganti sock (reconnect), JANGAN bikin timer kedua
   if (pingTimer) {
-    pingSock = sock || pingSock;
+    const nextSock = sock || pingSock;
+    if (nextSock && nextSock !== pingSock) {
+      bindPingEvents(nextSock);
+      pingSock = nextSock;
+      // event `open` sudah lewat sebelum fungsi ini dipanggil ulang
+      if (pingSock?.user?.id) stats.waStatus = "open";
+    }
     return { started: true, intervalMs: ms, reused: true };
   }
 
@@ -430,17 +459,7 @@ export function startPingLog(sock, opts = {}) {
   lastCodeSig = "0.0.0";
 
   // pantau status koneksi + hitung pesan masuk
-  evBound = { msgs: null, conn: null };
-  try {
-    if (pingSock?.ev?.on) {
-      evBound.msgs = () => notePingMessage();
-      evBound.conn = (u) => {
-        if (u?.connection) stats.waStatus = u.connection;
-      };
-      pingSock.ev.on("messages.upsert", evBound.msgs);
-      pingSock.ev.on("connection.update", evBound.conn);
-    }
-  } catch {}
+  bindPingEvents(pingSock);
 
   console.log("");
   console.log("「 ✦ PING LOG ✦ 」");

@@ -302,7 +302,6 @@ async function runSessionDownload(sock, m, session, choice) {
   });
 
   try {
-    try { console.log("[alldl:out]", JSON.stringify({ chat: m.chat, isGroup: m.isGroup, kind, bytes: buffer.length })); } catch {}
     // kartu info media (batch download)
     const sendCard = await dlCard(effAudio ? "audio" : effImage ? "gambar" : "video", { buffer: buffer }, [["Judul", String(title).slice(0, 40)], ["Platform", result.platform || platform.name || "-"]]);
     if (effAudio) {
@@ -366,21 +365,6 @@ async function runSessionDownload(sock, m, session, choice) {
 }
 
 async function handlerCore(m, { sock }) {
-  try {
-    console.log(
-      "[alldl:in]",
-      JSON.stringify({
-        chat: m.chat,
-        isGroup: m.isGroup,
-        sender: m.sender,
-        rid: m.key?.remoteJid,
-        ridAlt: m.key?.remoteJidAlt,
-        part: m.key?.participant,
-        partAlt: m.key?.participantAlt,
-        text: String(m.text || m.body || "").slice(0, 90),
-      })
-    );
-  } catch {}
   const prefix = m.prefix || ".";
   const body = m.body?.trim() || "";
   const command = m.command?.toLowerCase() || "";

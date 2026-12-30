@@ -1,8 +1,18 @@
 // RARA AI - MULTI DEVICE, AIZAT, MADE IN INDONESIA
 import config from "../../config.js";
 import te from "../../src/lib/rara-error.js";
+import { downloadContentFromMessage } from "rara";
+import { logger } from "../../src/lib/rara-logger.js";
+import { getCachedViewOnce } from "../../src/lib/rara-viewonce-cache.js";
 import { raraError, raraEmpty, raraGuide, raraNoInput, raraWrap, raraLine } from "../../src/lib/rara-menu-style.js";
 import { mediaResultCard, probeBuffer, probeMedia } from "../../src/lib/rara-media-result.js";
+
+async function downloadBuffer(content, mediaType) {
+  const stream = await downloadContentFromMessage(content, mediaType);
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
 
 const pluginConfig = {
   name: "rvo",
@@ -28,20 +38,36 @@ async function handler(m, { sock }) {
     );
   }
 
-  if (!quoted.isViewOnce && !quoted.isMedia) {
+  const cached = getCachedViewOnce(quoted.id);
+  if (!quoted.isViewOnce && !quoted.isMedia && !cached) {
     return m.reply(raraWrap("Rvo", "❌ Reply pesan view once (sekali lihat) untuk membukanya."));
   }
   try {
     await m.react("🕒");
-    let originalCaption = "";
-    if (quoted.message?.[quoted.type]?.caption) {
-      originalCaption = quoted.message[quoted.type].caption;
-    } else if (quoted.body) {
-      originalCaption = quoted.body;
-    }
+    const meta = cached?.content || quoted.message?.[quoted.type] || {};
+    const mediaType = cached?.mediaType || (quoted.type || "").replace("Message", "");
+    const isImage = cached ? mediaType === "image" : quoted.isImage;
+    const isVideo = cached ? mediaType === "video" : quoted.isVideo;
+    const isAudio = cached ? mediaType === "audio" : quoted.isAudio;
+    const originalCaption = cached?.caption || meta.caption || quoted.body || "";
 
-    const buffer = await quoted.download();
-    if (!buffer) throw new Error("Gagal download media");
+    let buffer = null;
+    let lastError = null;
+    if (cached) {
+      try {
+        buffer = await downloadBuffer(cached.content, cached.mediaType);
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    if (!buffer) {
+      try {
+        buffer = await quoted.download();
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    if (!buffer) throw lastError || new Error("Gagal download media");
 
     const caption = originalCaption ? `\`Pesan :\`\n${originalCaption}` : "";
 
@@ -50,11 +76,11 @@ async function handler(m, { sock }) {
       const rinfo = await probeBuffer(buffer);
       rcard = mediaResultCard({
         header: "rvo",
-        type: quoted.isImage ? "gambar" : "video",
+        type: isImage ? "gambar" : "video",
         size: rinfo.size, mime: rinfo.mime, width: rinfo.width, height: rinfo.height,
       });
     } catch { /* best-effort */ }
-    if (quoted.isImage) {
+    if (isImage) {
       await sock.sendMessage(
         m.chat,
         {
@@ -63,7 +89,7 @@ async function handler(m, { sock }) {
         },
         { quoted: m },
       );
-    } else if (quoted.isVideo) {
+    } else if (isVideo) {
       await sock.sendMessage(
         m.chat,
         {
@@ -72,12 +98,12 @@ async function handler(m, { sock }) {
         },
         { quoted: m },
       );
-    } else if (quoted.isAudio) {
+    } else if (isAudio) {
       await sock.sendMessage(
         m.chat,
         {
           audio: buffer,
-          mimetype: quoted.message?.[quoted.type]?.mimetype || "audio/mpeg",
+          mimetype: meta.mimetype || "audio/mpeg",
         },
         { quoted: m },
       );
@@ -91,7 +117,7 @@ async function handler(m, { sock }) {
         if (acard) await m.reply(acard);
       } catch { /* best-effort */ }
     } else {
-      const ext = quoted.type?.replace("Message", "") || "bin";
+      const ext = mediaType || "bin";
       let docCard = "";
       try {
         const dinfo = await probeBuffer(buffer);
@@ -108,9 +134,7 @@ async function handler(m, { sock }) {
         {
           document: buffer,
           fileName: `rvo_${Date.now()}.${ext}`,
-          mimetype:
-            quoted.message?.[quoted.type]?.mimetype ||
-            "application/octet-stream",
+          mimetype: meta.mimetype || "application/octet-stream",
           caption: (docCard || caption || "📎 View once media"),
         },
         { quoted: m },
@@ -118,6 +142,12 @@ async function handler(m, { sock }) {
     }
   } catch (e) {
     await m.react("❌");
+    try {
+      logger.warn(
+        "rvo",
+        `gagal cached=${!!cached} type=${quoted.type || "-"} viewOnce=${!!quoted.isViewOnce} media=${!!quoted.isMedia}: ${e?.message || e}`,
+      );
+    } catch {}
     let msg = e.message;
     if (
       msg.includes("Gagal download") ||

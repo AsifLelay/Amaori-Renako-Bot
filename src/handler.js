@@ -5,6 +5,7 @@ import { handleGroupEvents as groupHandler } from "./lib/rara-group-events.js";
 import fs from "fs";
 import path from "path";
 import { serialize } from "./lib/rara-serialize.js";
+import { cacheViewOnce } from "./lib/rara-viewonce-cache.js";
 import { noteChatActivity } from "./lib/rara-chat-revive.js";
 import { getPlugin, pluginStore } from "./lib/rara-plugins.js";
 import { recordPluginExecution, postExecutionCheck } from "./lib/rara-plugin-health-hook.js";
@@ -74,6 +75,11 @@ async function messageHandler(msg, sock, jadibotCtx = {}) {
   }
 
   if (!m) return;
+
+  // Simpan payload view-once sebelum quotedMessage bisa kehilangan media URL.
+  try {
+    if (!m.fromMe) cacheViewOnce(m.raw || msg);
+  } catch {}
 
   // Global sender tracking for mood-driven AI (read by callAI)
   if (!m.fromMe) {

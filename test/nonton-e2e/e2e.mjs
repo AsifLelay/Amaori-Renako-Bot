@@ -62,11 +62,25 @@ w("\n— .nonton (usage) —");
   check("1c. contoh animelovers ada", card.includes("animelovers"));
 }
 
-// ── 2. sumber gak dikenal ──
-w("\n— sumber gak dikenal —");
+// ── 2. teks bebas = pencarian langsung ──
+w("\n— pencarian langsung (shortcut) —");
 {
+  plug._setNontonKyioFetchForTest(async (url) => {
+    const u = new URL(url);
+    const action = u.searchParams.get("action");
+    if (u.pathname.includes("/anime/animeindo")) {
+      if (action === "search") {
+        return { status: 200, json: async () => ({ status: true, result: { results: [{ title: "One Piece", url: "https://anime-indo.lol/anime/one-piece/", labels: ["TV", "1999"] }] } }) };
+      }
+      if (action === "detail") {
+        return { status: 200, json: async () => ({ status: true, result: { title: "One Piece", url: "https://anime-indo.lol/anime/one-piece/", genres: ["Action"], synopsis: "Sinopsis tes", episode_list: [{ episode: "001", url: "https://anime-indo.lol/one-piece-episode-001/" }, { episode: "002", url: "https://anime-indo.lol/one-piece-episode-002/" }] } }) };
+      }
+    }
+    return { status: 200, json: async () => ({ status: true, result: [] }) };
+  });
   const card = await run(["asdgh"]);
-  check("2a. pesan sumber gak dikenal", card.includes("gak dikenal"));
+  check("2a. teks bebas dicariin", card.includes("one piece") && card.includes("hasil pencarian"));
+  check("2b. ada petunjuk lanjut", card.includes("detail 1") && card.includes("episode 1"));
 }
 
 // ── 3. wotanim ditunda, animekompi mati ──
@@ -242,6 +256,24 @@ w("\n— aksi gak dikenal —");
   check("21a. anibiplay aksi gak dikenal", c1.includes("gak dikenal"));
   const c2 = await run(["animelovers", "asalasalan"]);
   check("21b. animelovers aksi gak dikenal", c2.includes("gak dikenal"));
+}
+
+// ── 22. shortcut UX: cari → detail → episode → stream ──
+w("\n— shortcut UX —");
+{
+  const s = await run(["one", "piece"]);
+  check("22a. cari langsung dari judul", s.includes("one piece") && s.includes("detail 1"));
+  const d = await run(["detail", "1"]);
+  check("22b. detail nomor 1", d.includes("one piece") && d.includes("2 episode"));
+  check("22c. detail kasih petunjuk episode", d.includes("nonton episode 1"));
+  const e = await run(["episode", "1", "2"]);
+  check("22d. episode 1 nomor 2", e.includes("one piece") && e.includes("episode-002"));
+  const st = await run(["stream", "1", "1"]);
+  check("22e. stream 1 nomor 1", st.includes("episode-001"));
+  const n = await run(["1"]);
+  check("22f. angka 1 = detail", n.includes("one piece") && n.includes("episode tersedia"));
+  const bad = await run(["detail", "99"]);
+  check("22g. nomor kedaluwarsa/tidak ada", bad.includes("kedaluwarsa"));
 }
 
 // ── summary ──

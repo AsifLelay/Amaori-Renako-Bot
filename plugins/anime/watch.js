@@ -41,20 +41,86 @@ const ANIMELOVERS_LIST_MODES = {
 function usageText() {
   return (
     `📺 *NONTON ANIME HUB*\n\n` +
-    `📖 *CARA PAKAI:*\n` +
-    `.nonton anibiplay home\n` +
-    `.nonton anibiplay cari <judul>\n` +
-    `.nonton anibiplay detail <slug>\n` +
-    `.nonton anibiplay episode <slug> <nomor>\n` +
-    `.nonton anibiplay explore [genre] [halaman]\n` +
-    `.nonton otakudesu [ongoing|complete]\n` +
-    `.nonton animelovers ongoing|baru|jadwal|movie|rekomendasi\n` +
-    `.nonton animelovers cari <judul>\n` +
+    `📖 *CARA GAMPANG:*\n` +
+    `.nonton one piece\n` +
+    `→ ketik judul anime, langsung dicariin.\n\n` +
+    `Setelah daftar bernomor muncul:\n` +
+    `.nonton detail 1\n` +
+    `.nonton episode 1 5\n` +
+    `.nonton stream 1 5\n\n` +
+    `Daftar anime:\n` +
+    `.nonton ongoing\n` +
+    `.nonton complete\n\n` +
+    `Mode lengkap (opsional):\n` +
+    `.nonton anibiplay cari one piece\n` +
+    `.nonton anibiplay detail one-piece\n` +
+    `.nonton anibiplay episode one-piece 1\n` +
+    `.nonton anibiplay explore action 1\n` +
+    `.nonton animelovers ongoing\n` +
+    `.nonton animelovers cari one piece\n` +
     `.nonton animelovers detail <slug>\n` +
-    `.nonton animelovers nonton <slug>\n\n` +
-    `Contoh:\n.nonton anibiplay cari one piece\n.nonton animelovers ongoing\n\n` +
-    `_animelovers kadang diblokir upstream (anti-bot, ~20-40% sukses) — udah otomatis retry. wotanim masih ditunda, lagi diblokir total._`
+    `.nonton animelovers nonton <slug>\n` +
+    `.nonton otakudesu ongoing|complete\n\n` +
+    `Contoh:\n.nonton one piece\n.nonton detail 1\n.nonton episode 1 5\n\n` +
+    `_Sumber utama: AnimeIndo (Kyio). animelovers kadang diblokir upstream — otomatis fallback. wotanim ditunda._`
   );
+}
+
+let __kyioFetch = null;
+function kyioFetch(url, opts) {
+  const fn = __kyioFetch || globalThis.fetch;
+  return fn(url, opts);
+}
+
+const SEARCH_CACHE = new Map();
+const SEARCH_CACHE_TTL = 15 * 60 * 1000;
+function chatCacheKey(m) {
+  return String(m?.chat || m?.sender || "global");
+}
+function saveSearchResults(m, query, results) {
+  const key = chatCacheKey(m);
+  SEARCH_CACHE.set(key, { query, results, at: Date.now() });
+  if (SEARCH_CACHE.size > 200) {
+    const oldest = SEARCH_CACHE.keys().next().value;
+    if (oldest !== undefined) SEARCH_CACHE.delete(oldest);
+  }
+}
+function getSearchCache(m) {
+  const key = chatCacheKey(m);
+  const c = SEARCH_CACHE.get(key);
+  if (!c) return null;
+  if (Date.now() - c.at > SEARCH_CACHE_TTL) {
+    SEARCH_CACHE.delete(key);
+    return null;
+  }
+  return c;
+}
+function pickFromCache(m, no) {
+  const n = Number(no);
+  if (!Number.isInteger(n) || n < 1) return null;
+  const c = getSearchCache(m);
+  return c?.results?.[n - 1] || null;
+}
+
+function searchCardText(query, results) {
+  const lines = results.slice(0, 10).map((a, i) => {
+    const meta = Array.isArray(a.labels) && a.labels.length
+      ? ` — ${a.labels.join(" • ")}`
+      : (a.status || a.rating || a.total_episode)
+        ? ` — ${[a.status, a.rating ? `⭐ ${a.rating}` : "", a.total_episode ? `${a.total_episode} eps` : ""].filter(Boolean).join(" • ")}`
+        : "";
+    return `${i + 1}. *${a.title || "?"}*${meta}`;
+  });
+  return [
+    `🔍 *Hasil pencarian:* "${query}"`,
+    "",
+    ...lines,
+    "",
+    `*Lanjut (ganti angka sesuai nomor):*`,
+    `.nonton detail 1`,
+    `.nonton episode 1 5`,
+    `.nonton stream 1 5`,
+  ].join("\n");
 }
 
 // Fallback KyioAPI (gratis tanpa key) buat sumber otakudesu saat zelapi mati / key kosong.
@@ -62,7 +128,7 @@ async function fetchKyioOtakudesu(action = "complete", q = "") {
   try {
     const usp = new URLSearchParams({ action });
     if (q) usp.set("q", q);
-    const res = await fetch(`https://api.kyio.web.id/api/v2/anime/otakudesu?${usp.toString()}`, {
+    const res = await kyioFetch(`https://api.kyio.web.id/api/v2/anime/otakudesu?${usp.toString()}`, {
       headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36" },
       signal: AbortSignal.timeout(20000),
     });
@@ -78,7 +144,7 @@ function isZelKeyError(r) {
 async function fetchKyioAnimeindo(action, params = {}) {
   try {
     const usp = new URLSearchParams({ action, ...params });
-    const res = await fetch(`https://api.kyio.web.id/api/v2/anime/animeindo?${usp.toString()}`, {
+    const res = await kyioFetch(`https://api.kyio.web.id/api/v2/anime/animeindo?${usp.toString()}`, {
       headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36" },
       signal: AbortSignal.timeout(20000),
     });
@@ -125,6 +191,121 @@ function formatKyioListLines(list, title) {
   return [`*${title}* (sumber Kyio):`, "", ...lines].join("\n");
 }
 
+async function shortcutSearch(m, query) {
+  const q = String(query || "").replace(/\s+/g, " ").trim();
+  if (!q) {
+    return m.reply(raraWrap("nonton", `Ketik judul anime-nya. Contoh: .nonton one piece`, "guide"));
+  }
+  const results = await searchKyioAnimeindo(q);
+  if (results.length) {
+    const saved = results.slice(0, 20);
+    saveSearchResults(m, q, saved);
+    await m.react("🐣");
+    return m.reply(raraWrap("nonton", searchCardText(q, saved), "info"));
+  }
+  const list = await fetchKyioOtakudesu("search", q);
+  if (list && list.length) {
+    const mapped = list.slice(0, 20).map((a) => ({
+      title: a.title || "?",
+      url: a.url || a.slug || "",
+      source: "otakudesu",
+      labels: [a.status, a.rating ? `⭐ ${a.rating}` : "", a.total_episode ? `${a.total_episode} eps` : ""].filter(Boolean),
+    }));
+    saveSearchResults(m, q, mapped);
+    await m.react("🐣");
+    return m.reply(raraWrap("nonton", searchCardText(q, mapped), "info"));
+  }
+  await m.react("❌");
+  return m.reply(raraWrap("nonton", `❌ Anime *${q}* gak ketemu. Coba judul lain atau cek ejaan.`, "error"));
+}
+
+async function fetchDetailForPick(pick) {
+  if (!pick) return null;
+  const url = String(pick.url || "");
+  if (url && pick.source !== "otakudesu" && /anime-indo|animeindo/i.test(url)) {
+    const detail = await fetchKyioAnimeindo("detail", { url });
+    if (detail?.title) return detail;
+  }
+  const found = await resolveKyioAnimeindo(pick.title || pick.url || "");
+  return found?.detail || null;
+}
+
+async function shortcutDetail(m, ref) {
+  const key = String(ref || "").trim();
+  if (!key) {
+    return m.reply(raraWrap("nonton", `Contoh: .nonton detail 1\nCari dulu: .nonton one piece`, "guide"));
+  }
+  const isNum = /^\d+$/.test(key);
+  let pick = isNum ? pickFromCache(m, key) : { title: key, url: "" };
+  if (isNum && !pick) {
+    await m.react("❌");
+    return m.reply(raraWrap("nonton", `Daftar nomor *${key}* sudah kedaluwarsa. Cari ulang dulu: .nonton ${"<judul>"}`, "guide"));
+  }
+  let detail = await fetchDetailForPick(pick);
+  if (detail) {
+    const eps = Array.isArray(detail.episode_list) ? detail.episode_list : [];
+    const firstEp = eps[0]?.episode || "1";
+    const extra = eps.length
+      ? [`📺 ${eps.length} episode tersedia`, "", `*Lanjut nonton:*`, `.nonton episode ${key} ${firstEp}`, `.nonton stream ${key} ${firstEp}`]
+      : [`📺 Daftar episode belum tersedia di sumber.`];
+    await m.react("🐣");
+    return m.reply(raraWrap("nonton", formatKyioDetailLines(detail, extra).join("\n"), "info"));
+  }
+  await m.react("❌");
+  return m.reply(raraWrap("nonton", `❌ Detail *${key}* gagal diambil. Coba cari ulang: .nonton ${isNum ? "<judul>" : key}`, "error"));
+}
+
+async function shortcutEpisode(m, ref, epRaw) {
+  const ep = String(epRaw || "1").trim();
+  const key = String(ref || "").trim();
+  if (!key) {
+    return m.reply(raraWrap("nonton", `Contoh: .nonton episode 1 5\nCari dulu: .nonton one piece`, "guide"));
+  }
+  const isNum = /^\d+$/.test(key);
+  let pick = isNum ? pickFromCache(m, key) : null;
+  if (isNum && !pick) {
+    await m.react("❌");
+    return m.reply(raraWrap("nonton", `Daftar nomor *${key}* sudah kedaluwarsa. Cari ulang dulu: .nonton ${"<judul>"}`, "guide"));
+  }
+  if (!isNum) {
+    const results = await searchKyioAnimeindo(key);
+    if (!results.length) {
+      await m.react("❌");
+      return m.reply(raraWrap("nonton", `❌ Anime *${key}* gak ketemu.`, "error"));
+    }
+    saveSearchResults(m, key, results.slice(0, 20));
+    pick = { title: results[0].title, url: results[0].url || "", source: "animeindo" };
+  }
+  const detail = await fetchDetailForPick(pick);
+  if (!detail) {
+    await m.react("❌");
+    return m.reply(raraWrap("nonton", `❌ Detail *${key}* gagal diambil.`, "error"));
+  }
+  const eps = Array.isArray(detail.episode_list) ? detail.episode_list : [];
+  const epNum = Number(String(ep).replace(/^0+/, ""));
+  const target = eps.find((e) => {
+    const raw = String(e.episode ?? "");
+    return raw === ep || (Number.isFinite(epNum) && parseInt(raw, 10) === epNum);
+  });
+  if (!target) {
+    await m.react("❌");
+    const tersedia = eps.length
+      ? `Tersedia ${eps.length} episode (${eps[0]?.episode || "?"}–${eps[eps.length - 1]?.episode || "?"}).`
+      : `Daftar episode belum tersedia di sumber.`;
+    return m.reply(raraWrap("nonton", `❌ Episode *${ep}* untuk *${detail.title}* gak ketemu.\n${tersedia}\nCoba: .nonton episode ${key} 1`, "error"));
+  }
+  const genres = Array.isArray(detail.genres) && detail.genres.length ? `🎭 Genre: ${detail.genres.join(", ")}` : "";
+  const lines = [
+    `📺 *${detail.title}* — Episode ${target.episode || ep}`,
+    genres,
+    `🔗 ${target.url || "-"}`,
+    ``,
+    `_Buka link di atas buat nonton. Info lengkap: .nonton detail ${key}_`,
+  ].filter((x) => x !== "");
+  await m.react("🐣");
+  return m.reply(raraWrap("nonton", lines.join("\n"), "info"));
+}
+
 async function handler(m) {
   try {
     const args = m.args || [];
@@ -132,7 +313,7 @@ async function handler(m) {
     const action = (args[1] || "").toLowerCase();
     const rest = args.slice(2).join(" ").trim();
 
-    if (!source || source === "list" || source === "help") {
+    if (!source || ["list", "help", "bantuan", "panduan"].includes(source)) {
       return m.reply(raraWrap("nonton", usageText(), "guide"));
     }
 
@@ -145,7 +326,45 @@ async function handler(m) {
     }
 
     if (!["anibiplay", "otakudesu", "animelovers"].includes(source)) {
-      return m.reply(raraWrap("nonton", `Sumber gak dikenal. Pakai: anibiplay, animelovers, otakudesu.\n\n${usageText()}`, "guide"));
+      await m.react("🧠");
+      const tokens = args.slice(1);
+
+      if (/^\d+$/.test(source) && tokens.length === 0) {
+        return shortcutDetail(m, source);
+      }
+      if (["cari", "search", "find"].includes(source)) {
+        return shortcutSearch(m, tokens.join(" "));
+      }
+      if (["detail", "info"].includes(source)) {
+        return shortcutDetail(m, tokens.join(" "));
+      }
+      if (["episode", "eps", "ep", "stream", "nonton", "play", "tonton", "watch"].includes(source)) {
+        let ep = "1";
+        let ref = "";
+        if (tokens.length >= 2 && /^\d+$/.test(tokens[tokens.length - 1])) {
+          ep = tokens[tokens.length - 1];
+          ref = tokens.slice(0, -1).join(" ");
+        } else if (tokens.length === 1 && /^\d+$/.test(tokens[0])) {
+          ref = tokens[0];
+        } else {
+          ref = tokens.join(" ");
+        }
+        if (!ref) {
+          return m.reply(raraWrap("nonton", `Contoh: .nonton ${source} 1 5\nCari dulu: .nonton one piece`, "guide"));
+        }
+        return shortcutEpisode(m, ref, ep);
+      }
+      if (["ongoing", "complete", "selesai"].includes(source)) {
+        const otakAction = source === "ongoing" ? "ongoing" : "complete";
+        const list = await fetchKyioOtakudesu(otakAction);
+        if (list) {
+          await m.react("🐣");
+          return m.reply(raraWrap("nonton", formatKyioListLines(list, `Anime ${otakAction === "ongoing" ? "Ongoing" : "Complete"}`), "info"));
+        }
+        await m.react("❌");
+        return m.reply(raraWrap("nonton", `❌ Gagal ambil daftar anime ${otakAction}.`, "error"));
+      }
+      return shortcutSearch(m, args.join(" "));
     }
 
     await m.react("🧠");
@@ -198,12 +417,7 @@ async function handler(m) {
         const r = await zelAnimeGet("animelovers/search", { q: rest }, { retries: 3 });
         if (!r.ok) {
           if (isZelKeyError(r)) {
-            const results = await searchKyioAnimeindo(rest);
-            if (results.length) {
-              const lines = results.slice(0, 15).map((a, i) => `${i + 1}. *${a.title || "?"}*${a.labels?.length ? ` — ${a.labels.join(" • ")}` : ""}`);
-              await m.react("🐣");
-              return m.reply(raraWrap("nonton", `Hasil pencarian *"${rest}"* (sumber Kyio AnimeIndo):\n\n${lines.join("\n")}`, "info"));
-            }
+            return shortcutSearch(m, rest);
           }
           await m.react("❌"); return m.reply(raraWrap("nonton", `❌ Pencarian gagal (upstream blokir): ${r.error}\n\n_Coba lagi beberapa saat lagi._`, "error"));
         }
@@ -277,18 +491,7 @@ async function handler(m) {
       const r = await zelAnimeGet("anibiplay/search", { q: rest });
       if (!r.ok) {
         if (isZelKeyError(r)) {
-          const list = await fetchKyioOtakudesu("search", rest);
-          if (list) {
-            const lines = list.slice(0, 20).map((a, i) => `${i + 1}. *${a.title || "?"}*${a.rating ? ` — ⭐ ${a.rating}` : ""}${a.status ? ` • ${a.status}` : ""}`);
-            await m.react("🐣");
-            return m.reply(raraWrap("nonton", `Hasil pencarian *"${rest}"* (sumber Kyio):\n\n${lines.join("\n")}`, "info"));
-          }
-          const results = await searchKyioAnimeindo(rest);
-          if (results.length) {
-            const lines = results.slice(0, 15).map((a, i) => `${i + 1}. *${a.title || "?"}*${a.labels?.length ? ` — ${a.labels.join(" • ")}` : ""}`);
-            await m.react("🐣");
-            return m.reply(raraWrap("nonton", `Hasil pencarian *"${rest}"* (sumber Kyio AnimeIndo):\n\n${lines.join("\n")}`, "info"));
-          }
+          return shortcutSearch(m, rest);
         }
         await m.react("❌");
         return m.reply(raraWrap("nonton", `❌ Pencarian gagal: ${r.error}`, "error"));
@@ -363,4 +566,8 @@ async function handler(m) {
   }
 }
 
-export { pluginConfig as config, handler, _setZelAnimeHttpForTest, _setZelAnimeKeyForTest, _setZelAnimeSleepForTest };
+function _setNontonKyioFetchForTest(fn) {
+  __kyioFetch = typeof fn === "function" ? fn : null;
+}
+
+export { pluginConfig as config, handler, _setNontonKyioFetchForTest, _setZelAnimeHttpForTest, _setZelAnimeKeyForTest, _setZelAnimeSleepForTest };

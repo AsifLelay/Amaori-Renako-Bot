@@ -58,6 +58,23 @@ function formatResult(results, query, winbuHit) {
   return msg;
 }
 
+async function getWinbuHit(query) {
+  let timer;
+  try {
+    return await Promise.race([
+      getOngoingAnimeList().then((list) => matchWinbu(query, list)).catch(() => null),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), 8000);
+        timer.unref?.();
+      }),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function handler(m, { sock, args }) {
   const query = (m.args?.join(" ") || m.text || "").trim();
 
@@ -75,7 +92,7 @@ async function handler(m, { sock, args }) {
   try {
     [results, winbuHit] = await Promise.all([
       searchAnime(query, 5).catch(() => []),
-      getOngoingAnimeList().then((list) => matchWinbu(query, list)).catch(() => null),
+      getWinbuHit(query),
     ]);
   } catch (e) {
     await m.react("❌");

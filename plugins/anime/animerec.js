@@ -64,7 +64,7 @@ function normKitsu(x) {
 }
 
 async function jikanGet(path) {
-  const res = await axios.get(JIKAN_API + path, { headers: HEADERS, timeout: 6000 });
+  const res = await axios.get(JIKAN_API + path, { headers: HEADERS, timeout: 4000 });
   return res.data?.data;
 }
 
@@ -147,12 +147,12 @@ async function handler(m, { text, usedPrefix }) {
 
     if (sub === "top") {
       let animes = [];
-      try { animes = (await jikanGet("/top/anime?limit=10") || []).map(normJikan); } catch {}
-      if (!animes.length) {
-        try { animes = await anilistPage({ args: "sort: SCORE_DESC", perPage: 10 }); } catch {}
-      }
+      try { animes = await anilistPage({ args: "sort: SCORE_DESC", perPage: 10 }); } catch {}
       if (!animes.length) {
         try { animes = await kitsuAnime("sort=-averageRating&page[limit]=10"); } catch {}
+      }
+      if (!animes.length) {
+        try { animes = (await jikanGet("/top/anime?limit=10") || []).map(normJikan); } catch {}
       }
       if (!animes.length) return m.reply(raraWrap("Anime Rec", "Gagal ambil top anime."));
       return m.reply(raraWrap("Anime Rec - Top", "Top Anime\n\n" + formatList(animes)));
@@ -160,19 +160,19 @@ async function handler(m, { text, usedPrefix }) {
 
     if (sub === "season") {
       let animes = [];
-      try { animes = (await jikanGet("/seasons/now?limit=10") || []).map(normJikan); } catch {}
-      if (!animes.length) {
-        const { year, season } = currentSeason();
-        try {
-          animes = await anilistPage({
-            args: "season: $season, seasonYear: $seasonYear, sort: POPULARITY_DESC",
-            variables: { season: SEASON_ANILIST[season], seasonYear: year },
-            perPage: 10,
-          });
-        } catch {}
-      }
+      const { year, season } = currentSeason();
+      try {
+        animes = await anilistPage({
+          args: "season: $season, seasonYear: $seasonYear, sort: POPULARITY_DESC",
+          variables: { season: SEASON_ANILIST[season], seasonYear: year },
+          perPage: 10,
+        });
+      } catch {}
       if (!animes.length) {
         try { animes = await kitsuAnime("filter[status]=current&sort=-startDate&page[limit]=10"); } catch {}
+      }
+      if (!animes.length) {
+        try { animes = (await jikanGet("/seasons/now?limit=10") || []).map(normJikan); } catch {}
       }
       if (!animes.length) return m.reply(raraWrap("Anime Rec", "Gagal ambil anime musim ini."));
       return m.reply(raraWrap("Anime Rec - Season", "Anime Musim Ini\n\n" + formatList(animes)));
@@ -181,19 +181,19 @@ async function handler(m, { text, usedPrefix }) {
     if (sub === "random") {
       let anime = null;
       try {
-        const data = await jikanGet("/random/anime");
-        if (data) anime = normJikan(data);
+        const page = 1 + Math.floor(Math.random() * 20);
+        anime = (await anilistPage({ args: "sort: POPULARITY_DESC", perPage: 1, page }))[0] || null;
       } catch {}
-      if (!anime) {
-        try {
-          const page = 1 + Math.floor(Math.random() * 20);
-          anime = (await anilistPage({ args: "sort: POPULARITY_DESC", perPage: 1, page }))[0] || null;
-        } catch {}
-      }
       if (!anime) {
         try {
           const offset = Math.floor(Math.random() * 1500);
           anime = (await kitsuAnime(`page[limit]=1&page[offset]=${offset}`))[0] || null;
+        } catch {}
+      }
+      if (!anime) {
+        try {
+          const data = await jikanGet("/random/anime");
+          if (data) anime = normJikan(data);
         } catch {}
       }
       if (!anime) return m.reply(raraWrap("Anime Rec", "Gagal ambil anime random."));
@@ -203,20 +203,20 @@ async function handler(m, { text, usedPrefix }) {
     // Search by title
     let animes = [];
     try {
-      animes = (await jikanGet("/anime?q=" + encodeURIComponent(input) + "&limit=5&order_by=score&sort=desc") || []).map(normJikan);
+      animes = await anilistPage({
+        args: "search: $search, sort: SEARCH_MATCH",
+        variables: { search: input },
+        perPage: 5,
+      });
     } catch {}
     if (!animes.length) {
       try {
-        animes = await anilistPage({
-          args: "search: $search, sort: SEARCH_MATCH",
-          variables: { search: input },
-          perPage: 5,
-        });
+        animes = await kitsuAnime(`filter[text]=${encodeURIComponent(input)}&page[limit]=5`);
       } catch {}
     }
     if (!animes.length) {
       try {
-        animes = await kitsuAnime(`filter[text]=${encodeURIComponent(input)}&page[limit]=5`);
+        animes = (await jikanGet("/anime?q=" + encodeURIComponent(input) + "&limit=5&order_by=score&sort=desc") || []).map(normJikan);
       } catch {}
     }
     if (!animes.length) return m.reply(raraWrap("Anime Rec", "Anime tidak ditemukan untuk: " + input));

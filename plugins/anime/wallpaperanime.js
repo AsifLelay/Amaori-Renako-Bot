@@ -84,6 +84,22 @@ async function searchWallhaven(query, minRes) {
   }));
 }
 
+async function searchNekosLifeWallpaper() {
+  const res = await fetch("https://nekos.life/api/v2/img/wallpaper", {
+    signal: AbortSignal.timeout(15000),
+    headers: { "User-Agent": "Mozilla/5.0 (RaraBot/1.0)" },
+  });
+  if (!res.ok) throw new Error(`Nekos.life error: HTTP ${res.status}`);
+  const data = await res.json();
+  if (!data?.url) return null;
+  return [{
+    url: data.url,
+    resolution: "random",
+    source: "Nekos.life",
+    file_size: 0,
+  }];
+}
+
 async function searchKonachan(query) {
   const tags = query ? `${query} order:random` : "order:random";
   const res = await fetch(`${KONACHAN_API}?tags=${encodeURIComponent(tags)}&limit=20`, {
@@ -170,12 +186,20 @@ async function handler(m, { sock, config: botConfig }) {
     let results = null;
     let sourceUsed = "";
 
-    // 1. Coba Wallhaven (anime category)
+    // 1. Coba Wallhaven (anime category), lalu longgarkan filter resolusi.
     try {
       results = await searchWallhaven(query, minRes);
       if (results) sourceUsed = "Wallhaven";
     } catch (e) {
-      // Wallhaven fail, coba Konachan
+      // Wallhaven fail, lanjut fallback
+    }
+    if (!results && minRes) {
+      try {
+        results = await searchWallhaven(query, "");
+        if (results) sourceUsed = "Wallhaven";
+      } catch (e) {
+        // tetap lanjut
+      }
     }
 
     // 2. Kalau Wallhaven kosong, coba Konachan
@@ -185,6 +209,16 @@ async function handler(m, { sock, config: botConfig }) {
         if (results) sourceUsed = "Konachan";
       } catch (e) {
         // Konachan juga fail
+      }
+    }
+
+    // 3. Fallback terakhir: Nekos.life wallpaper random
+    if (!results) {
+      try {
+        results = await searchNekosLifeWallpaper();
+        if (results) sourceUsed = "Nekos.life";
+      } catch (e) {
+        // Nekos.life juga fail
       }
     }
 

@@ -95,16 +95,26 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
     const result = await fetchCouplePP();
     const sourceLabel = result.source || "Andaraz API";
 
+    const chat = m.chat || m.key?.remoteJid;
+    const maleInfo = raraWrap("Anime Couple PP", [
+      "COUPLE ANIME (COWOK)",
+      "",
+      "Source: " + sourceLabel,
+      "Gambar ini untuk PP cowok",
+    ], "info");
+    const femaleInfo = raraWrap("Anime Couple PP", [
+      "COUPLE ANIME (CEWEK)",
+      "",
+      "Source: " + sourceLabel,
+      "Gambar ini untuk PP cewek",
+    ], "info");
+
     // Send male PP
     try {
-      await conn.sendMessage(m.key.remoteJid, {
+      const card = await dlCard("gambar", { buffer: result.male }, [["Jenis", "PP Cowok"], ["Pasangan", "Couple Anime"], ["Sumber", sourceLabel]]);
+      await conn.sendMessage(chat, {
         image: result.male,
-        caption: (await dlCard("gambar", { buffer: result.male }, [["Jenis", "PP Cowok"], ["Pasangan", "Couple Anime"], ["Sumber", sourceLabel]])) || raraWrap("Anime Couple PP", [
-          "COUPLE ANIME (COWOK)",
-          "",
-          "Source: " + sourceLabel,
-          "Gambar ini untuk PP cowok",
-        ], "info"),
+        caption: card ? `${maleInfo}\n\n${card}` : maleInfo,
       }, { quoted: m });
     } catch (e) {
       console.error("[AnimeCouple] male send:", e.message);
@@ -115,14 +125,10 @@ async function handler(m, { conn, text, args, usedPrefix, command }) {
 
     // Send female PP
     try {
-      await conn.sendMessage(m.key.remoteJid, {
+      const card = await dlCard("gambar", { buffer: result.female }, [["Jenis", "PP Cewek"], ["Pasangan", "Couple Anime"], ["Sumber", sourceLabel]]);
+      await conn.sendMessage(chat, {
         image: result.female,
-        caption: (await dlCard("gambar", { buffer: result.female }, [["Jenis", "PP Cewek"], ["Pasangan", "Couple Anime"], ["Sumber", sourceLabel]])) || raraWrap("Anime Couple PP", [
-          "COUPLE ANIME (CEWEK)",
-          "",
-          "Source: " + sourceLabel,
-          "Gambar ini untuk PP cewek",
-        ], "info"),
+        caption: card ? `${femaleInfo}\n\n${card}` : femaleInfo,
       }, { quoted: m });
     } catch (e) {
       console.error("[AnimeCouple] female send:", e.message);

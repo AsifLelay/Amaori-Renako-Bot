@@ -19,7 +19,7 @@ const REACTION_LABELS = {
 
 const pluginConfig = {
   name: "animereact",
-  alias: ["animereact", "animehug", "animekiss", "animecry", "animeblush", "animepat", "animeslap", "animewave", "animehappy", "animenom", "animebite", "animedance", "animepoke", "animehandhold", "animewink"],
+  alias: ["animereact"],
   category: "anime",
   description: "Anime reaction GIF/image (hug, kiss, cry, blush, dll)",
   usage: ".animehug @tag (atau .animekiss, .animecry, dll)",
@@ -68,9 +68,13 @@ async function handler(m, { sock }) {
     const senderName = m.pushName || "kamu";
     const caption = `${senderName} ${label} ${target} 💕`;
     const eng = source;
-    const card = await dlCard(/\.gif(?:[?#]|$)/i.test(url) ? "gif" : "gambar", { buffer }, [["Aksi", String(label || "Reaction")], ["Target", target], ["Engine", eng]]);
+    const isGif = /\.gif(?:[?#]|$)/i.test(url);
+    const card = await dlCard(isGif ? "gif" : "gambar", { buffer }, [["Aksi", String(label || "Reaction")], ["Target", target], ["Engine", eng]]);
     const fullCap = card ? `${caption}\n\n${card}` : caption;
-    return await sock.sendMessage(m.chat, { image: buffer, caption: fullCap, mentions });
+    if (isGif) {
+      return await sock.sendMessage(m.chat, { video: buffer, gifPlayback: true, caption: fullCap, mentions }, { quoted: m });
+    }
+    return await sock.sendMessage(m.chat, { image: buffer, caption: fullCap, mentions }, { quoted: m });
   } catch (err) {
     console.error("animereact error:", err);
     await m.react("❌");

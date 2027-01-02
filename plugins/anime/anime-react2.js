@@ -36,9 +36,16 @@ const RX_MAP = {
   anime8ball: { life: "8ball", label: "8ball" },
 };
 
+// Command yang sudah punya plugin reaction sendiri — biarkan plugin individual menang.
+const DUPLICATE_INDIVIDUAL = new Set([
+  "animebonk", "animebully", "animecringe", "animecuddle", "animefeed",
+  "animeglomp", "animekill", "animelick", "animesmile", "animesmug",
+  "animetickle", "animeyeet",
+]);
+
 const pluginConfig = {
   name: "animeawoo",
-  alias: Object.keys(RX_MAP),
+  alias: Object.keys(RX_MAP).filter((k) => !DUPLICATE_INDIVIDUAL.has(k)),
   category: "anime",
   description: "Anime reaction GIF V2 (awoo, bonk, bully, cringe, glomp, kill, lick, megumin, shinobu, smug, spank, tickle, yeet, cuddle, smile, feed, foxgirl, gecg, goose, lizard, meow, woof, avatar, wallpaper, 8ball)",
   usage: ".animeawoo @tag (atau .animebonk, .animekill, .animelick, dll)",

@@ -39,7 +39,15 @@ const pluginConfig = {
   isOwner: false,
 };
 
+// Endpoint kucing premium — pakai Danbooru tag cat gratis.
+const CAT_TABLE = [
+  { cmd: "kyiokucing", path: "/api/v2/search/danbooru", param: "none", method: "GET", fixed: { q: "cat" }, hint: ".kyiokucing (foto kucing)" },
+];
+
 async function handler(m, { sock, db }) {
+  if ((m.command || "").toLowerCase() === "kyiokucing") {
+    return runKyioTable(m, sock, CAT_TABLE, { title: "Kyio Movie & Anime" });
+  }
   return runKyioTable(m, sock, TABLE, { title: "Kyio Movie & Anime" });
 }
 

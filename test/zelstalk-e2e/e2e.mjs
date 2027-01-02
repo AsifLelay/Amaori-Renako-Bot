@@ -121,12 +121,26 @@ w("\n— .stalk platform gak dikenal —");
   check("tolak platform gak ada di registry", card.includes("gak ada") || card.includes("tidak ada"));
 }
 
-// ── 8. API_KEY kosong ──
-w("\n— .stalk API_KEY kosong —");
+// ── 8. API_KEY kosong -> fallback direct GitHub API ──
+w("\n— .stalk API_KEY kosong (fallback direct) —");
 {
+  let directUrl = "";
+  plug._setStalkDirectHttpForTest(async (u) => {
+    directUrl = u;
+    return {
+      status: 200,
+      text: async () => JSON.stringify({
+        login: "torvalds", name: "Linus Torvalds", bio: "kernel",
+        followers: 42, following: 1, avatar_url: "https://avatars.githubusercontent.com/u/1024025",
+        html_url: "https://github.com/torvalds",
+      }),
+    };
+  });
   plug._setZelKeyForTest("");
   const card = await run(["github", "torvalds"]);
-  check("pesan key belum di-set", card.includes("belum di-set") || card.includes("apikeys"));
+  check("fallback direct kepanggil", directUrl.includes("api.github.com/users/torvalds"));
+  check("nama muncul dari direct", card.includes("linus torvalds"));
+  check("followers muncul dari direct", card.includes("42"));
   plug._setZelKeyForTest("testkey123");
 }
 

@@ -8,12 +8,13 @@
 // ═════════════════════════════════════════════
 
 import { zelStalk, ZEL_STALK_REGISTRY, _setZelHttpForTest, _setZelKeyForTest } from "../../src/scraper/zelapi.js";
+import { directStalk, _setStalkDirectHttpForTest } from "../../src/scraper/stalk-direct.js";
 import { raraWrap } from "../../src/lib/rara-menu-style.js";
 import { sendImage } from "../../src/lib/rara-message.js";
 import { fetchBuffer } from "../../src/lib/rara-utils.js";
 import { mediaResultCard, probeBuffer, probeMedia } from "../../src/lib/rara-media-result.js";
 
-export { _setZelHttpForTest, _setZelKeyForTest };
+export { _setZelHttpForTest, _setZelKeyForTest, _setStalkDirectHttpForTest };
 
 let _fetchBufferForTest;
 export function _setFetchBufferForTest(fn) { _fetchBufferForTest = fn; }
@@ -59,7 +60,7 @@ const LABELS = {
   stargazers_count: "Stars", forks_count: "Forks", watchers_count: "Watchers",
   language: "Bahasa Utama", visibility: "Visibilitas", private: "Privat",
   displayName: "Display Name", bot: "Bot?", discriminator: "Discriminator",
-  total: "Total Video", has_more: "Ada Lagi?",
+  total: "Total Video", has_more: "Ada Lagi?", subscribers: "Subscriber",
 };
 
 /** Ambil field scalar "menarik" dari objek (rekursif, defensif) — dedup label. */
@@ -67,12 +68,17 @@ function extractFields(o, out = [], seen = new Set(), depth = 0) {
   if (depth > 2 || !o || typeof o !== "object" || Array.isArray(o)) return out;
   for (const [k, v] of Object.entries(o)) {
     if (out.length >= 12) break;
-    if (/^(status|creator|node_id|id|avatar|avatar_url|profile_pic|image|photo|banner|accent_color)$/i.test(k)) continue;
+    if (/^(status|creator|node_id|id|uid|avatar|avatar_url|profile_pic|profile_picture|image|photo|banner|accent_color)$/i.test(k)) continue;
     if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
       if (v === "" || v === "-" || v === null || seen.has(k)) continue;
       seen.add(k);
       const label = LABELS[k] || k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-      out.push(`${label}: ${typeof v === "boolean" ? (v ? "Ya" : "Tidak") : v}`);
+      let val = typeof v === "boolean" ? (v ? "Ya" : "Tidak") : v;
+      if (typeof val === "string") {
+        val = val.replace(/\s+/g, " ").trim();
+        if (val.length > 160) val = val.slice(0, 157) + "...";
+      }
+      out.push(`${label}: ${val}`);
     } else if (v && typeof v === "object" && !Array.isArray(v)) {
       extractFields(v, out, seen, depth + 1);
     }
@@ -89,6 +95,10 @@ function buildStalkCard(platform, data) {
   if (platform === "ttrepost") {
     lines.push(`Username: ${data?.username || "-"}`);
     lines.push(`Total Video: ${data?.total ?? "-"}${data?.has_more ? " (masih ada lagi)" : ""}`);
+    lines.push(...extractFields({
+      name: data?.name, bio: data?.bio, followers: data?.followers,
+      following: data?.following, likes: data?.likes, profile_url: data?.profile_url,
+    }, [], new Set()));
     const vids = Array.isArray(data?.videos) ? data.videos.slice(0, 5) : [];
     if (vids.length) {
       lines.push("");
@@ -107,7 +117,9 @@ function buildStalkCard(platform, data) {
     lines.push(...extractFields(primary, [], new Set()));
   }
 
-  return { text: lines.join("\n"), avatar: findAvatar(data) };
+  let text = lines.join("\n");
+  if (text.length > 750) text = text.slice(0, 747) + "...";
+  return { text, avatar: findAvatar(data) };
 }
 
 async function handler(m, { sock }) {
@@ -120,7 +132,7 @@ async function handler(m, { sock }) {
         .map(([k, s]) => `• *${k}* — ${s.label} (${s.hint})`)
         .join("\n");
       return m.reply(raraWrap("stalk",
-        `🔎 *STALK — CEK PROFIL (ZELAPI)*\n\n${items}\n\n💡 Contoh: *.stalk github torvalds*\n💡 Contoh multi: *.stalk githubrepo torvalds/linux*`));
+        `🔎 *STALK — CEK PROFIL*\n\n${items}\n\n💡 Contoh: *.stalk github torvalds*\n💡 Contoh multi: *.stalk githubrepo torvalds/linux*`));
     }
 
     const platform = (args[0] || "").toLowerCase();
@@ -134,7 +146,15 @@ async function handler(m, { sock }) {
     }
 
     await m.react("🔍");
-    const r = await zelStalk(platform, query);
+    let r = await zelStalk(platform, query);
+    if (!r.ok) {
+      const err = String(r.error || "");
+      const canDirect = err === "API_KEY" || /^API_KEY_INVALID|^HTTP \d|^TIMEOUT|^RATE_LIMIT|gagal koneksi|respon bukan JSON/i.test(err);
+      if (canDirect) {
+        const direct = await directStalk(platform, query);
+        if (direct.ok || err === "API_KEY" || /^API_KEY_INVALID/i.test(err)) r = direct;
+      }
+    }
     if (!r.ok) {
       await m.react("❌");
       const map = {
@@ -160,7 +180,9 @@ async function handler(m, { sock }) {
             size: minfo.size, mime: minfo.mime, width: minfo.width, height: minfo.height,
           });
         } catch { /* best-effort */ }
-        return await sendImage(sock, m.chat, buf, (mcard || raraWrap("stalk", card.text)), { quoted: m });
+        const profileCard = raraWrap("stalk", card.text);
+        const caption = mcard ? `${profileCard}\n\n${mcard}` : profileCard;
+        return await sendImage(sock, m.chat, buf, caption, { quoted: m });
       } catch {
         // gagal download avatar → tetep kirim teks
       }
